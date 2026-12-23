@@ -35,6 +35,11 @@
        (progn
          ;; Losing the last output need not stop a normal desktop. It should
          ;; stop this launcher. Bound the wait in case that regresses.
-         (check-cons-client s '("timeout" "-k" "5" "45" "./study-game") :close-outer t)
+         ;; Packaged desktop shells point at a second set of Lisp sources.
+         ;; The launcher has to choose its own source tree and matching shim.
+         (check-cons-client s '("GLISP_DIR=/desktop/sources/glisp" "GENERIX_DIR=/desktop"
+                                "GLISP_EGL_LIB=/desktop/build/libglisp_egl.so"
+                                "CL_SIDE2_DIR=/desktop/sources/cl-side2"
+                                "timeout" "-k" "5" "45" "./study-game") :close-outer t)
          (check-cons-client s '("python3" "tests/play.py" "--gpu")))
     (destroy-desktop-session s)))

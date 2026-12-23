@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$(realpath "$0")")"
+mkdir -p build
 case "${1:-}" in
   --smoke) export CONS_SMOKE=yes;;
   --benchmark) exec tools/isolated sbcl --noinform --no-userinit --no-sysinit --script study/benchmark.lisp;;
@@ -11,6 +12,10 @@ case ${WAYLAND_DISPLAY:-wayland-0} in
   /*) ;;
   *) export WAYLAND_DISPLAY="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/${WAYLAND_DISPLAY:-wayland-0}";;
 esac
+if [ "${CONS_SMOKE:-}" != yes ] && [ ! -S "$WAYLAND_DISPLAY" ]; then
+  printf "CONS cannot find a Wayland desktop at %s. Open the study from a desktop terminal or use ./play.\n" "$WAYLAND_DISPLAY" >&2
+  exit 1
+fi
 export PIPEWIRE_RUNTIME_DIR="${PIPEWIRE_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}}"
 export XDG_RUNTIME_DIR="$(mktemp -d "$PWD/build/wl.XXXXXX")" WLR_RENDERER=pixman GENERIX_NO_XWAYLAND=1
 trap 'rmdir "$XDG_RUNTIME_DIR" 2>/dev/null || true' EXIT

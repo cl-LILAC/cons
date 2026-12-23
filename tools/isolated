@@ -1,11 +1,19 @@
 #!/bin/sh
-# Run a study process with the selected GLisp tree and a private cache.
+# A packaged Generix terminal exports its own sources. Its EGL library is
+# stored outside those sources. Keep all four inputs from the same study.
 set -eu
 cd "$(dirname "$0")/.."
-: "${GLISP_DIR:=$PWD/build/deps/glisp}"
-: "${GENERIX_DIR:=$PWD/build/deps/generix}"
-: "${CL_SIDE2_DIR:=$PWD/build/deps/cl-side2}"
-: "${GLISP_EGL_LIB:=$GLISP_DIR/build/libglisp_egl.so}"
+GLISP_DIR=${CONS_GLISP_DIR:-$PWD/build/deps/glisp}
+GENERIX_DIR=${CONS_GENERIX_DIR:-$PWD/build/deps/generix}
+CL_SIDE2_DIR=${CONS_CL_SIDE2_DIR:-$PWD/build/deps/cl-side2}
+GLISP_EGL_LIB=${CONS_GLISP_EGL_LIB:-$GLISP_DIR/build/libglisp_egl.so}
+for file in "$GLISP_DIR/glisp.asd" "$GENERIX_DIR/generix.asd" \
+            "$CL_SIDE2_DIR/cl-side2.asd" "$GLISP_EGL_LIB" "$PWD/build/glyphs.rgba"; do
+    if [ ! -r "$file" ]; then
+        printf 'CONS cannot read %s. Run ./tools/prepare-study in %s.\n' "$file" "$PWD" >&2
+        exit 1
+    fi
+done
 export GLISP_DIR GENERIX_DIR CL_SIDE2_DIR GLISP_EGL_LIB
 export HOME="$PWD/build/home"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$PWD/build/cache"
