@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p build/compiler/dist build/home
+archive=build/compiler.tgz
+if [ ! -f "$archive" ]; then
+    curl -fLsS "https://codeload.github.com/jscl-project/jscl/tar.gz/228857f4552a404a203407778dee1308efa84314" -o "$archive"
+fi
+echo "b7435f5b4fb65d0501b12c4df600c98c563f1517a7a58984bce70890c4ae3a40  $archive" | sha256sum -c -
+tar -xzf "$archive" -C build/compiler --strip-components=1
+export HOME="$PWD/build/home"
+if ! sbcl --noinform --no-userinit --no-sysinit --script tools/cross.lisp >build/cross.log 2>&1; then
+    grep -A5 'Unhandled' build/cross.log | cut -c1-280 || tail -25 build/cross.log
+    exit 1
+fi
+tail -5 build/cross.log

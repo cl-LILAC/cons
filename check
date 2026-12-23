@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+mkdir -p build
+sbcl --noinform --no-userinit --no-sysinit --script tests/rules.lisp
+if [ "${1:-}" = "--web" ]; then
+    ./tools/cross
+    sbcl --noinform --no-userinit --no-sysinit --script tests/replays.lisp
+    node --disallow-code-generation-from-strings tests/browser.cjs
+    node --check web/art.js
+    node --check web/ui.js
+    python3 tools/pack.py
+fi

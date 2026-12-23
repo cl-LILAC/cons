@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+if [ -t 0 ] && [ -t 1 ] && [ "${TERM:-dumb}" != dumb ] && [ "${1:-}" != --line ]; then
+    mode=$(stty -g)
+    restore_terminal() {
+        stty "$mode"
+        printf '\033[0m\033[?25h\033[?1049l'
+    }
+    trap restore_terminal EXIT
+    trap 'exit 130' INT TERM HUP
+    printf '\033[?1049h\033[?25l'
+    stty -echo -icanon min 1 time 0
+    sbcl --noinform --no-sysinit --no-userinit --script src/terminal.lisp --keys
+else
+    exec sbcl --noinform --no-sysinit --no-userinit --script src/terminal.lisp
+fi

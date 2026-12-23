@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'">
+<title>CONS · The flooded cellar</title>
+<style>%%STYLE%%</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <g id="mark" fill="none" stroke="currentColor" stroke-width="1.6">
+   <circle cx="30" cy="30" r="25" stroke-opacity=".6"/><path d="M30 0 60 30 30 60 0 30Z" stroke-opacity=".7"/>
+   <path d="M20 13C5 24 5 36 20 47M40 13C55 24 55 36 40 47M30 2V12M30 48V58" stroke-width="2"/>
+   <path d="M20 42Q26 33 30 25M23 18H27L37 42H41" stroke-width="3"/><circle cx="30" cy="11" r="2" fill="currentColor"/>
+  </g>
+  <path id="book" d="M3 4.5Q7 3 12 6Q17 3 21 4.5V19Q17 17 12 20Q7 17 3 19ZM12 6V20"/>
+  <path id="undo" d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/>
+  <path id="eye" d="M1 12Q12 -4 23 12Q12 28 1 12ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0"/>
+  <path id="target" d="M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 1v5M12 18v5M1 12h5M18 12h5M13.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0"/>
+  <path id="wand" d="M3 20 14 9l1 1L4 21Z M18 2l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z M7 3v6 M4 6h6 M18 15v6 M15 18h6"/>
+  <path id="scroll" d="M4 7V5a2 2 0 0 1 4 0v12a4 4 0 0 1-4 4h12a4 4 0 0 0 4-4V6a3 3 0 0 0-3-3H6M4 7h4M4 21a3 3 0 0 1-3-3v-1h13a4 4 0 0 0 3 4M11 8h5M11 11h4"/>
+  <path id="beat" d="M5 3h14M5 21h14M7 3v4l5 5 5-5V3M7 21v-4l5-5 5 5v4M9 19h6"/>
+  <path id="back" d="M9 5l-6 7 6 7M3 12h18"/>
+  <path id="flash" d="M14 1 4 14h7l-1 9 10-14h-7Z"/>
+  <path id="swap" d="M4 7h16l-4-4M20 17H4l4 4"/>
+  <path id="note" d="M3 6h2M9 6h12M3 12h2M9 12h12M3 18h2M9 18h12"/>
+  <path id="sound" d="M3 9h4l5-5v16l-5-5H3ZM16 8q4 4 0 8M19 5q7 7 0 14"/>
+  <path id="mute" d="M3 9h4l5-5v16l-5-5H3ZM16 9l6 6M16 15l6-6"/>
+ </defs>
+</svg>
+<header>
+  <div class="wrap top">
+    <div class="brand"><svg viewBox="0 0 60 60"><use href="#mark"/></svg>CONS</div>
+    <label class="room"><span id="numeral">I</span>
+      <select id="floor" aria-label="Start a different layout"><option>The flooded cellar</option><option>A vein of copper</option><option>The dry crossing</option></select>
+    </label>
+    <nav>
+      <button id="soundBtn" aria-label="Sound" aria-pressed="false" title="Sound"><svg viewBox="0 0 24 24"><use href="#mute"/></svg></button>
+      <button id="guide" aria-label="Field notes" title="Field notes (?)"><svg viewBox="0 0 24 24"><use href="#book"/></svg><span>Field notes</span></button>
+      <button id="retry" aria-label="Restart room" title="Restart room (X)"><svg viewBox="0 0 24 24"><use href="#undo"/></svg><span>Retry</span></button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="play">
+    <div class="hud">
+      <div><span class="label">Life</span> <span id="health"></span><b id="hp"></b></div>
+      <div><span class="label">Mana</span> <span id="mana"></span><b id="mp"></b></div>
+      <div class="time"><svg viewBox="0 0 24 24"><use href="#beat"/></svg>Beat <b id="time"></b></div>
+    </div>
+    <div class="field" id="field">
+      <canvas id="board" aria-label="Cellar map"></canvas>
+      <div id="vision" hidden>Preview</div>
+      <div id="over" hidden>
+        <div><svg viewBox="0 0 60 60"><use href="#mark"/></svg>
+          <h1 id="outcome"></h1><p id="epitaph"></p>
+          <button type="button" class="primary" id="again">Try again</button>
+          <button id="next">Next layout</button>
+        </div>
+      </div>
+    </div>
+    <div class="mission"><b>λ</b><span id="goal"></span><span id="coat"></span><button id="go" data-act="g" hidden>Walk <kbd>G</kbd></button></div>
+    <div class="below">
+      <section class="witness">
+        <div class="row"><span class="label" id="logTitle">First move</span>
+          <button id="history" class="text"><svg viewBox="0 0 24 24"><use href="#note"/></svg>Journal</button>
+        </div>
+        <p id="report" aria-live="polite"></p>
+      </section>
+      <div class="pad" aria-label="Walk or wait">
+        <button class="north" data-act="w" title="Up (W)" aria-label="Up"><svg viewBox="0 0 24 24"><use href="#back"/></svg></button>
+        <button class="west" data-act="a" title="Left (A)" aria-label="Left"><svg viewBox="0 0 24 24"><use href="#back"/></svg></button>
+        <button class="centre" data-act="." title="Wait and recover 2 mana (.)">Wait</button>
+        <button class="east" data-act="d" title="Right (D)" aria-label="Right"><svg viewBox="0 0 24 24"><use href="#back"/></svg></button>
+        <button class="south" data-act="s" title="Down (S)" aria-label="Down"><svg viewBox="0 0 24 24"><use href="#back"/></svg></button>
+      </div>
+    </div>
+  </div>
+  <aside>
+    <section class="foes">
+      <div class="row"><div class="label">Aim at</div>
+        <button class="text" data-act="t"><svg viewBox="0 0 24 24"><use href="#target"/></svg>Switch <kbd>T</kbd></button>
+      </div>
+      <div class="pair">
+        <button class="enemy" id="troll" aria-pressed="true">
+          <canvas width="24" height="24" aria-hidden="true"></canvas>
+          <span><strong>Troll <i></i></strong><small></small></span>
+        </button>
+        <button class="enemy" id="witch" aria-pressed="false">
+          <canvas width="24" height="24" aria-hidden="true"></canvas>
+          <span><strong>Witch <i></i></strong><small></small></span>
+        </button>
+      </div>
+      <div id="threat"><span id="warning"></span>
+        <button id="rewrite" data-act="r" hidden>Rewrite <kbd>R</kbd></button>
+      </div>
+    </section>
+    <section class="grimoire">
+      <div class="row"><h2>Incantation</h2><button class="text" id="resetSpell" title="Restore the selected spell"><svg viewBox="0 0 24 24"><use href="#undo"/></svg>Restore</button></div>
+      <div id="quick"></div>
+      <div class="editor">
+        <pre aria-hidden="true" id="ink"></pre>
+        <textarea id="source" aria-label="Edit the incantation" rows="3" maxlength="640" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="none"></textarea>
+      </div>
+      <div class="helpers">
+        <button id="reverse" class="text" title="Swap the last two effects of a sequence"><svg viewBox="0 0 24 24"><use href="#swap"/></svg>Swap</button>
+        <button id="morePush" class="text">+ Push</button>
+        <button id="moreSpark" class="text">+ Spark</button>
+        <button id="repeat" class="text" hidden>× Twice</button>
+      </div>
+      <div class="error" id="error" role="alert" hidden></div>
+      <div class="actions">
+        <button id="preview" aria-pressed="false" title="Preview this cast (hold Space)"><svg viewBox="0 0 24 24"><use href="#eye"/></svg><span id="previewLabel">Preview</span></button>
+        <button id="cast" class="primary" title="Cast (Enter)"><svg viewBox="0 0 24 24"><use href="#wand"/></svg>Cast <span id="mobileName"></span><span id="price"></span></button>
+      </div>
+    </section>
+    <section class="paper">
+      <div class="row">
+       <h2><svg viewBox="0 0 24 24"><use href="#scroll"/></svg><span id="paperTitle">One scroll</span></h2>
+       <code id="scrollText">(twice (push target))</code>
+      </div>
+      <div class="pair" id="paperActions">
+        <button data-act="b"><span>Burn <kbd>B</kbd></span><small>Push twice for free</small></button>
+        <button data-act="l"><span>Study <kbd>L</kbd></span><small>Learn twice this run</small></button>
+      </div>
+      <p id="spent" hidden></p>
+    </section>
+  </aside>
+</main>
+<footer class="wrap">
+  <span><kbd>WASD</kbd> or arrows to move &nbsp;·&nbsp; <kbd>Enter</kbd> cast &nbsp;·&nbsp; hold <kbd>Space</kbd> to preview</span>
+  <span>CONS &nbsp; / &nbsp; Playtest 01</span>
+</footer>
+<dialog id="notes">
+  <div class="row"><h2>Field notes</h2><button aria-label="Close" class="dismiss">×</button></div>
+  <article>
+    <h3>Get out with the golden λ</h3>
+    <p>You're the violet wizard. Cross the rune, then walk onto the gold stairs at the top right. You can leave both enemies alive. The cellar waits while you think.</p>
+    <p>Use the arrows, WASD or the pad. Tap an enemy to aim. Tap an adjacent empty tile to step there. Walk into an enemy with the pad or keys to hit for 1. Movement restores 1 mana. Waiting restores 2. Once the room is clear, press G or Walk to follow a path to the rune or stairs.</p>
+    <h3>Invent a spell</h3>
+    <p>Pick a spell and change it with the buttons or type directly. Preview includes enemy turns. The journal shows every effect. Each three words take a beat. The spell lands at the start of its final beat. You need enough mana for the most expensive branch. You pay for the effects you use.</p>
+    <dl>
+      <dt>push · 1</dt><dd>Shove a creature one step away. A collision hurts for 1. The caster braces against a push aimed at themself.</dd>
+      <dt>spark · 3</dt><dd>Deal 2 damage or 5 to a wet body. Blue water, copper plates and wet creatures carry the pulse in four directions. A wet coat lasts through the next beat after leaving the water.</dd>
+      <dt>blink · 2</dt><dd>Move the caster to a vacant place. Remember a tile with <code>let</code>, then clear it.</dd>
+      <dt>self · target</dt><dd>The speaker and the creature you aimed at. <code>(at target)</code> gives its current tile. Named creatures can be reached through walls.</dd>
+      <dt>do · if · let</dt><dd>Act in order, choose one branch, or remember a creature or a tile. Ask <code>(wet? target)</code> or <code>(linked? self target)</code>.</dd>
+      <dt>twice</dt><dd>Study the scroll to repeat an entire spell, testing conditions again. Both effects cost mana. Burning the paper gives two instant pushes instead. Either choice takes one move.</dd>
+    </dl>
+    <h3>Steal her sentence</h3>
+    <p>When the witch starts chanting, press <strong>Rewrite</strong> to change every <code>target</code> in her spell to <code>self</code>. This takes one move. While she listens, she can make that same edit to any chant you're still speaking. Your spellbook stays intact. The troll moves or bites every second beat.</p>
+    <h3>Keys</h3>
+    <p>Choose a spell with 1–6, switch aim with T, wait with the period key. Use B to burn, L to learn and R to rewrite. Press Enter to cast, hold Space to preview, X to retry, N for the next room and ? for help. While editing, use Ctrl+Enter to cast or Escape to return to the board.</p>
+    <details><summary>About the build</summary><p>The Common Lisp rules also run in SBCL. This offline edition includes the JSCL runtime. Your spells stay in this tab. A new layout or a reload starts a fresh run.</p><p>%%CREDITS%%</p></details>
+  </article>
+</dialog>
+<dialog id="journal"><div class="row"><h2>Journal</h2><button aria-label="Close" class="dismiss">×</button></div><article id="entries"></article></dialog>
+<script>%%RUNTIME%%</script>
+<script>%%ENGINE%%</script>
+<script>%%BRIDGE%%
+%%ART%%
+%%UI%%</script>
+</body>
+</html>
