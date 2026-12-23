@@ -9,7 +9,7 @@
   (unwind-protect
        (let ((window (invoke-command 'cons.generix:open-cellar nil)))
          (assert window)
-         (generix.theme:switch-theme :litho-stone)
+         (generix.theme:switch-theme :litho-charcoal)
          (when headless
            (load (merge-pathnames "tests/test-helpers.lisp" (uiop:ensure-directory-pathname
                                                              (uiop:getenv "GENERIX_DIR"))))

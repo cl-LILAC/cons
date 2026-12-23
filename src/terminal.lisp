@@ -9,14 +9,11 @@
   (if (<= (length s) n) s (concatenate 'string (subseq s 0 (- n 3)) "...")))
 
 (defun glyph (w p)
-  (case (occupant w p)
-    (:mage (paint "1;97;45" "@")) (:troll (paint "1;91" "T")) (:witch (paint "1;95" "W"))
-    (t (cond ((eql p (getf w :rune)) (gold "λ"))
-             ((eql (tile w p) #\>) (gold ">"))
-             ((wall w p) (paint 90 "#"))
-             ((water w p) (paint 96 "~"))
-             ((eql (tile w p) #\=) (paint 33 "="))
-             (t (paint 90 "·"))))))
+  (let ((c (cell-character w p)))
+    (paint (case c
+             (#\@ "1;97;45") (#\T "1;92") (#\W "1;95") ((#\* #\>) "1;33")
+             (#\~ 96) (#\= 33) (t 90))
+           c)))
 
 (defun summary (w)
   (with-output-to-string (out)
@@ -51,7 +48,7 @@
       (write-string "  ")
       (dotimes (x 15) (write-string (glyph w (+ x (* y *width*)))) (write-char #\Space))
       (format t "  ~a~%" info))
-    (format t "  @ You   ~a Rune  > Stairs   ~~ Water   = Copper   # Wall~%~%" (gold "λ"))
+    (format t "  @ You   ~a Rune  > Stairs   ~~ Water   = Copper   # Wall~%~%" (gold "*"))
     (format t "  ~a ~a~%" (gold "Ready") (cut prepared 62))
     (loop for line in (lines-of message) repeat 4 do (format t "  ~a~%" line))
     (format t "~%  WASD move / bump   . wait   ( write   Space cast   p preview   ? help~%")
@@ -60,9 +57,9 @@
     (finish-output)))
 
 (defun help-screen ()
-  (format t "~%  Steal the golden λ and escape through >. Walking costs one beat.~%
+  (format t "~%  Steal the golden * and escape through >. Walking costs one beat.~%
   WASD or arrows move. Walk into foes to hit for 1. Moving restores 1 mana.
-  Wait with . for 2 mana. Aim with t. Enemies appear in red and violet.
+  Wait with . for 2 mana. Aim with t. Enemies appear in green and violet.
   After both enemies fall, press g to walk to the rune or the stairs.
   Every second beat the troll moves or bites. Check the witch's next move.
   Rewrite her chant with r to substitute self for target. She can do the

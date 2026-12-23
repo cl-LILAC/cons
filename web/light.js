@@ -18,7 +18,7 @@ function cellarGL(canvas, atlas) {
     return id;
   }
   const textures={room:texture(15,27,null,gl.NEAREST),
-                  glyphs:texture(288,288,atlas,gl.LINEAR),
+                  glyphs:texture(atlas.width,atlas.height,atlas,gl.NEAREST),
                   lamps:texture(240,144,null,gl.LINEAR)};
   const lamps=gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER,lamps);

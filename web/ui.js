@@ -30,7 +30,7 @@
     if(!window.AudioContext){$('soundBtn').hidden=true;return;}
     ctx ||= new AudioContext();ctx.resume();volume=!volume;
     $('soundBtn').setAttribute('aria-pressed',String(volume));
-    $('soundBtn').querySelector('use').setAttribute('href',volume?'#sound':'#mute');playTone('gold');
+    $('soundState').textContent=volume?'on':'off';playTone('gold');
   };
   function setInk(){
     const output=$('ink'),source=$('source');
@@ -83,7 +83,8 @@
   function cancelPreview(){preview=false;held=false;}
   function meter(id,n,max){
     const e=$(id);e.replaceChildren();
-    for(let i=0;i<max;i++){const piece=document.createElement('i');if(i<n)piece.className='full';e.append(piece);}
+    const filled=document.createElement('b');
+    filled.textContent='#'.repeat(n);e.append('[',filled,'.'.repeat(max-n),']');
     e.setAttribute('aria-label',n+' of '+max);
   }
   function describe(v){
@@ -160,7 +161,7 @@
   $('all').onclick=()=>pin(0);
   function start(i){
     state=game.start(i);w=game.view(state);history=[];lastTurn='';cancelPreview();
-    $('floor').selectedIndex=i;$('numeral').textContent=['I','II','III'][i];
+    $('floor').selectedIndex=i;$('numeral').textContent=String(i+1).padStart(2,'0');
     document.title='CONS · '+w.name;
     choose(2);
   }
@@ -210,7 +211,7 @@
     $('goal').textContent=v.goal;$('coat').textContent=v.mage.cell+' · '+v.mage.coat;
     for(const id of enemyIds){
       const btn=$(id),m=v[id];
-      btn.setAttribute('aria-pressed',String(id===w.aim));
+      btn.setAttribute('aria-pressed',String(id===v.aim));
       btn.disabled=done||!w[id].hp;
       btn.querySelector('i').textContent=m.hp+' hp';
       btn.querySelector('small').textContent=m.hp?m.cell+' · '+m.coat:'Fallen';
@@ -227,7 +228,7 @@
       if(v.witch.hp)threat.push('Witch '+v.intent.toLowerCase());
       warning.textContent=done?'The run has ended.':threat.length?threat.join('  ·  '):'The room is quiet. The way is clear.';
     }
-    if(hoverTarget!==-1&&!preview)noteHover(hoverTarget);
+    if(hoverTarget!==-1)noteHover(hoverTarget,v);
     $('error').textContent=plan.error||(cleared||done?'':plan.mana>w.mana?'Need '+plan.mana+' mana. Walk for 1 or wait for 2.':'');
     $('error').hidden=!$('error').textContent;
     $('cast').disabled=$('preview').disabled=!canCast();
@@ -243,7 +244,7 @@
     }
     $('paperTitle').textContent=w.paper?'One scroll':w.learned?'Twice learned':'Scroll spent';
     $('scrollText').hidden=!w.paper;$('paperActions').hidden=!w.paper;$('spent').hidden=w.paper;
-    $('spent').textContent=w.learned?'Choose any spell and tap × Twice to repeat it.':'A curl of ash is all that remains.';
+    $('spent').textContent=w.learned?'Choose any spell and tap x2 Twice to repeat it.':'A curl of ash is all that remains.';
     document.querySelectorAll('[data-act]').forEach(b=>{
       b.disabled=done||(b.dataset.act==='b'&&cleared)||(b.dataset.act==='t'&&!(w.witch.hp&&w.troll.hp));
     });
@@ -264,21 +265,18 @@
     traces(v);
   }
   let hoverTarget=-1;
-  function noteHover(p){
-    if(p<0){$('coat').textContent=w.mage.cell+' · '+w.mage.coat;return;}
-    const id=['mage',...enemyIds].find(k=>w[k].hp&&w[k].pos===p);
-    const cell=String.fromCharCode(65+p%15)+(1+Math.floor(p/15));
-    const tile={'=':'Copper','~':'Water','.':'Stone','#':'Wall','>':'Stairs'}[w.map[p]];
-    $('coat').textContent=cell+' · '+(id?id+' / ':'')+tile;
+  function noteHover(p,v=preview?trace.view:w){
+    $('coat').textContent=p<0?v.mage.cell+' · '+v.mage.coat:v.describeCell(p);
   }
   $('board').onpointermove=e=>{if(e.pointerType!=='mouse')return;
-    const p=art.locate(e);if(p===hoverTarget)return;hoverTarget=p;art.hover(p);if(!preview)noteHover(p);
+    const p=art.locate(e);if(p===hoverTarget)return;hoverTarget=p;art.hover(p);noteHover(p);
     if(trace&&!trace.pin)showTrace(causeAt(p));
   };
-  $('board').onpointerleave=()=>{hoverTarget=-1;art.hover(-1);if(!preview)noteHover(-1);if(trace)showTrace(trace.pin);};
+  $('board').onpointerleave=()=>{hoverTarget=-1;art.hover(-1);noteHover(-1);if(trace)showTrace(trace.pin);};
   $('board').onclick=e=>{
-    if(preview){const id=causeAt(art.locate(e));if(id)pin(trace.pin===id?0:id);else setPreview(false);return;}
-    const p=art.locate(e),foe=enemyIds.find(id=>w[id].hp&&w[id].pos===p);
+    const p=art.locate(e);if(p<0)return;
+    if(preview){const id=causeAt(p);if(id)pin(trace.pin===id?0:id);else setPreview(false);return;}
+    const foe=enemyIds.find(id=>w[id].hp&&w[id].pos===p);
     if(foe){if(foe!==w.aim)take('t');return;}
     const cmd={'-15':'w','15':'s','-1':'a','1':'d'}[p-w.mage.pos];
     if(cmd)take(cmd);

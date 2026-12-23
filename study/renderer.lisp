@@ -15,12 +15,8 @@
   (unless (egl:egl-gles3-p) (error "The CONS light study requires OpenGL ES 3."))
   (let ((v (make-lantern)))
     (handler-case
-        (let ((atlas (with-open-file (in (asdf:system-relative-pathname "cons/light" "build/glyphs.rgba") :element-type '(unsigned-byte 8))
-                       (let ((data (make-array (file-length in) :element-type '(unsigned-byte 8))))
-                         (read-sequence data in)
-                         data))))
-          (assert (= (length atlas) (* 288 288 4)))
-          (setf (lantern-glyphs v) (egl:egl-upload-octets atlas 288 288)
+        (progn
+          (setf (lantern-glyphs v) (egl:egl-upload-octets (type-sheet) 192 128 :filter :nearest)
                 (lantern-room v) (egl:egl-upload-octets (make-array 1620 :element-type '(unsigned-byte 8)
                                                                      :initial-element 0)
                                                         15 27 :filter :nearest))

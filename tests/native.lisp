@@ -57,8 +57,15 @@
       (assert (equal (current-cause v) '(4 :mage (2) ("spark" "target"))))
       (shot "-mage")
       (multiple-value-bind (dx dy w h) (board-rect v)
-        ;; Right click the witch's victim (B5).
-        (ui-handle-pointer v :press (+ (ui-x v) dx (floor w 10)) (+ (ui-y v) dy (floor h 2)) 273 0))
+        (let ((left (+ (ui-x v) dx)) (top (+ (ui-y v) dy)))
+          (assert (= -1 (locate-cell v left (+ top (floor h 2)))))
+          (dotimes (p 135)
+            (assert (= p (locate-cell v (+ left (floor (* w (+ 5 (mod p 15))) 24))
+                                     (+ top (floor (* h (+ 2 (floor p 15))) 12))))))
+          ;; Point at the cell in the preview, then inspect the hit.
+          (ui-handle-pointer v :motion (+ left (floor w 4)) (+ top (floor h 2)) 0 0)
+          (assert (search "B5  @ Mage" (ui-label-text (node v :here))))
+          (ui-handle-pointer v :press (+ left (floor w 4)) (+ top (floor h 2)) 273 0)))
       (assert (equal (current-cause v) '(10 :witch (2) ("spark" "target"))))
       (shot "-witch")
       (key #\Space 0)

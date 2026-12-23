@@ -1,0 +1,4 @@
+# Used by prepare-study and isolated. Keep older snapshots usable on upgrade.
+glisp_revision=49f0eeb5d9b71f72b8508f557c70b14bb08303ef
+generix_revision=e3241eb7301bfccc33394ed210e234f363290d33
+side2_revision=95c943ca3d02f0186866d17d46f6ad1162f420ed

@@ -8,6 +8,8 @@ function snapshot(cmd,w){
   return [cmd,w.time,w.mana,w.rune??'-',w.aim,w.result,+!!w.paper,+!!w.learned,w.goal,w.intent,w.trollIntent,w.heard??'-',
     bodies.join(',')+',',w.error??'-',w.events.map(e=>e[3]).join(' / ')].join('|');
 }
+assert.equal(game.view(game.start(0)).describeCell(56),'L4  W Witch / = copper');
+assert.equal(game.view(game.start(2)).describeCell(67),'H5  W Witch / * rune / . floor');
 const packets=fs.readFileSync('build/scenes.bin');
 let state,count=0,offset=0;
 for (const line of fs.readFileSync('build/replays.txt','utf8').trimEnd().split('\n')) {

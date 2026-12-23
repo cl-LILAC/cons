@@ -47,23 +47,18 @@ R = edge flags (left/right/up/down), G = wave distance + 1, including the origin
 
 (defun scene (w &optional (focus 0))
   "Return the texture bytes, three light positions and the order of the two casters.
-The first 15x9 page is floor, glyph, flags, material adjacency. Pages two and
+The first 15x9 page holds ASCII floor, ASCII glyph, flags, unused. Pages two and
 three contain separate traces for the mage and witch. FOCUS selects a cause
 by first-event id, or zero for the entire exchange."
   (let ((data (make-array 1620 :initial-element 0)) (first nil) (both nil))
     (dotimes (p 135)
-      (let* ((i (* p 4)) (c (tile w p)) (id (occupant w p))
-             (floor (position c ".#~=>")) (rune (eql p (getf w :rune))))
-        (setf (aref data i) floor
-              (aref data (+ i 1)) (case id (:mage 6) (:troll 7) (:witch 8) (t (if rune 5 floor)))
+      (let ((i (* p 4)) (id (occupant w p)))
+        (setf (aref data i) (char-code (tile w p))
+              (aref data (+ i 1)) (char-code (cell-character w p id))
               (aref data (+ i 2)) (+ (if (and id (eq id (getf w :aim)) (not (eq id :mage))) 1 0)
-                                     (if (and id (wet w id)) 2 0) (if rune 4 0)
-                                     (if (and (eq id :witch) (getf w :chant)) 8 0))
-              (aref data (+ i 3))
-              (loop for q in (neighbours p) for flag in '(1 2 4 8)
-                    when (and (<= 0 q 134) (= 1 (+ (abs (- (column-of p) (column-of q)))
-                                                  (abs (- (row-of p) (row-of q)))))
-                              (eql c (tile w q))) sum flag))))
+                                     (if (and id (wet w id)) 2 0)
+                                     (if (eql p (getf w :rune)) 4 0)
+                                     (if (and (eq id :witch) (getf w :chant)) 8 0)))))
     (dolist (e (getf w :events))
       (when (and (fifth e) (or (zerop focus) (eql focus (car (fifth e)))))
         (let ((caster (second (fifth e))))

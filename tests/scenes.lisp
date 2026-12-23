@@ -5,6 +5,24 @@
 (defun packet-at (packet page pos channel)
   (elt (first packet) (+ (* 540 page) (* 4 pos) channel)))
 
+(dotimes (i 3)
+  (let* ((w (new-game i)) (packet (scene w)))
+    (dotimes (p 135)
+      (let ((c (cell-character w p)))
+        (check (find c ".#~=>*@TW"))
+        (check (= (char-code (tile w p)) (packet-at packet 0 p 0)))
+        (check (= (char-code c) (packet-at packet 0 p 1)))))
+    (check (char= #\@ (cell-character w (loc w :mage))))
+    (check (char= #\T (cell-character w (loc w :troll))))
+    (check (char= #\W (cell-character w (loc w :witch))))
+    ;; In the crossing the witch stands on top of the rune.
+    (check (char= (if (= i 2) #\W #\*) (cell-character w (getf w :rune))))
+    (check (logbitp 2 (packet-at packet 0 (getf w :rune) 2)))))
+
+(check (equal "I5  * rune / ~ water" (describe-cell (new-game) 68)))
+(check (equal "L4  W Witch / = copper" (describe-cell (new-game) 56)))
+(check (equal "H5  W Witch / * rune / . floor" (describe-cell (new-game 2) 67)))
+
 (defun lit-cells (packet page)
   (loop for p below 135 when (plusp (packet-at packet page p 1)) collect p))
 

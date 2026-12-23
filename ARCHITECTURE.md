@@ -26,6 +26,12 @@ A client should be able to ask the following questions in Lisp. These forms sket
 
 A command identifies the action and target. The client owns key bindings, pointer coordinates and uncommitted edits. Preview resolves the same command against the same starting state and discards the result. Include the seed, rules version and random state where needed to replay a run. Store saves as versioned game data, independent of the executable image. Player expressions are bounded data in a separate language. They never reach the host reader or evaluator.
 
+## An ASCII map
+
+Treat the terminal as the reference for what each square says. A body covers a rune, which covers the floor. All three clients use the same printable character selected by `cell-character`. A graphical client can show a second layer through a status mark or `describe-cell`. For example, H5 in The dry crossing reads `W Witch / * rune / . floor`.
+
+Keep the pitch and silhouettes fixed. Light can travel across the ink of a channel of tildes, a lamp can color nearby wall characters and a hit can scatter sparks across the map. Preserve the shape of each character through the brightest part of a spell. Check a new effect in motion and at rest, then turn it off and play the same turn.
+
 ## Two clocks
 
 **Turns** advance on actions. The rules decide what can be seen, heard or inferred by each observer, including in previews. Record which caster, invocation and subexpression caused a visible effect. Preserve the affected cells at resolution time. A wet body might move or die before the display sees the result.

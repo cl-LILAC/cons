@@ -1,5 +1,21 @@
 (in-package :cons.cellar)
 
+(defun cell-character (w p &optional (body (occupant w p)))
+  "The same printable ASCII character in every client. A body covers an item."
+  (case body
+    (:mage #\@) (:troll #\T) (:witch #\W)
+    (t (if (eql p (getf w :rune)) #\* (tile w p)))))
+
+(defun describe-cell (w p)
+  "Read a stack of ASCII marks from the visible body down to the floor."
+  (let* ((body (occupant w p)) (floor (tile w p))
+         (material (case floor
+                     (#\. "floor") (#\# "wall") (#\~ "water") (#\= "copper") (#\> "stairs"))))
+    (fmt "~a  ~a~a~a ~a" (spot p)
+         (if body (fmt "~a ~a / " (string (cell-character w p body)) (title-of body)) "")
+         (if (eql p (getf w :rune)) "* rune / " "")
+         (string floor) material)))
+
 (defun describe-room (w)
   "Return a portable list of current observations and threats for either client."
   (list

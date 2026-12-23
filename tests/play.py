@@ -57,9 +57,9 @@ def play(port):
         image = command('TakeScreenshot', full=False)['value']
         (out / (name + '.png')).write_bytes(base64.b64decode(image))
 
-    def click(selector):
+    def click(selector, u=.5, v=.5):
         x, y = js('(()=>{const r=document.querySelector(' + json.dumps(selector) +
-                  ').getBoundingClientRect();return [Math.floor(r.x+r.width/2),Math.floor(r.y+r.height/2)]})()')
+                  ').getBoundingClientRect();return [Math.floor(r.x+r.width*'+str(u)+'),Math.floor(r.y+r.height*'+str(v)+')]})()')
         steps = [dict(type='pointerMove', x=x, y=y, duration=0, origin='viewport'),
                  dict(type='pointerDown', button=0), dict(type='pointerUp', button=0)]
         command('PerformActions', actions=[dict(type='pointer', id='mouse',
@@ -97,7 +97,7 @@ def play(port):
     js('document.querySelector("#inside").click()')
     assert js('document.querySelector("#notes").open && document.querySelector("#studio").open')
     sources = js('Array.from(document.querySelectorAll("#studio a[download]"),a=>[a.download,a.href.split(",")[1]])')
-    paths = ['study/shaders.lisp', 'src/scene.lisp', 'study/renderer.lisp']
+    paths = ['study/shaders.lisp', 'study/type.lisp', 'src/scene.lisp', 'study/renderer.lisp']
     assert [name for name, _ in sources] == [Path(path).name for path in paths]
     for path, (_, data) in zip(paths, sources):
         assert base64.b64decode(data) == (root / path).read_bytes()
@@ -112,20 +112,26 @@ def play(port):
     keys('\ue00c')
     assert not js('document.querySelector("#notes").open')
     assert status() == initial
-    if gpu:
+    def compare_frame(name, mode):
+        if not gpu:
+            return
         # Read while the draw call is current, without preserving the framebuffer.
         # Compare the final sRGB bytes against the offscreen EGL proof.
-        image = js("""(()=>{document.querySelector('[data-mode=still]').click();
+        image = js("""(()=>{document.querySelector('[data-mode=MODE]').click();
             const canvas=document.querySelector('#board canvas'),gl=canvas.getContext('webgl2');
             const data=new Uint8Array(960*576*4);gl.readPixels(0,0,960,576,gl.RGBA,gl.UNSIGNED_BYTE,data);
             let raw='';for(let i=575;i>=0;i--)raw+=String.fromCharCode(...data.subarray(i*3840,(i+1)*3840));
-            return btoa(raw);})()""")
+            return btoa(raw);})()""".replace('MODE', mode))
         pixels=base64.b64decode(image)
-        proof=(root/'build/cellar.rgba').read_bytes()
+        proof=(root/'build'/(name+'.rgba')).read_bytes()
         assert len(pixels)==len(proof)==960*576*4
         mean=sum(abs(a-b) for a,b in zip(pixels,proof))/len(proof)
-        print(f'Native vs WebGL mean absolute channel error {mean:.4f}/255')
+        print(f'{name} native vs WebGL mean absolute channel error {mean:.4f}/255')
         assert mean < 1.5
+        if mode == 'plain':
+            assert pixels == proof
+    compare_frame('cellar','still')
+    compare_frame('plain','plain')
     click('[data-mode=plain]')
     assert js('document.getElementById("board").dataset.mode') == "plain"
     snap('unlit')
@@ -134,17 +140,28 @@ def play(port):
     assert status()==initial
     keys(' ', ['keyDown'])
     assert status()[:3] == ['02','8','4']
+    compare_frame('arcs','still')
     snap('preview')
     assert js('document.querySelectorAll("#forms button").length')==4
     keys(']]')
     assert js('document.querySelector("#forms [aria-pressed=true]").className')=='mage'
     assert js('document.querySelector("#report").textContent.includes("15 tiles")')
     assert js('Array.from(document.querySelectorAll("#ink .traced"),s=>s.textContent).join("")')=="(spark target)"
+    compare_frame('mage','still')
     snap('mine')
+    # A press in the margin must leave the inspected expression intact.
+    click('#board', .04, .5)
+    assert js('document.querySelector("#forms [aria-pressed=true]").className')=='mage'
+    # B5, the witch's victim, at column six in the padded view.
+    click('#board', .25, .5)
+    assert js('document.getElementById("coat").textContent.includes("B5  @ Mage")')
+    assert js('document.querySelector("#forms [aria-pressed=true]").className')=='witch'
+    click('#forms button:nth-child(2)')
     click('#forms button:nth-child(4)')
     assert js('document.querySelector("#forms [aria-pressed=true]").className')=='witch'
     assert js('document.querySelector("#report").textContent.includes("B5")')
     assert js('!document.querySelector("#ink .traced")')
+    compare_frame('witch','still')
     snap('hers')
     click('#all')
     assert js('document.querySelector("#all").getAttribute("aria-pressed")')=='true'

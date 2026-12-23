@@ -1,6 +1,7 @@
 const CellarArt = (() => {
   'use strict';
-  const colours=['#757b8d','#7988a8','#6be8fa','#ffa75c','#c4d8ff','#ffd252','#fff9d7','#b2f585','#ff95dc'];
+  const colours={'.':'#6a7e96','#':'#7a8ca8','~':'#68cbeb','=':'#ff9248','>':'#b7d4ff',
+                 '*':'#ffcf43','@':'#fffddf','T':'#a5ef6e','W':'#ff7dc2'};
   const load=url=>{const image=new Image();image.src=url;return image;};
   const atlas=load(CellarStudy.glyphs);
   const ready=atlas.decode();
@@ -8,89 +9,109 @@ const CellarArt = (() => {
     const canvas=document.createElement('canvas');
     canvas.width=width;canvas.height=height;return canvas;
   };
-  // Tint the same nine coverage masks for the status strip and the 2D view.
+  // Same strikes as the shader. Use the red channel as coverage, including
+  // on the enemy buttons. The green halo is optional in the software view.
   let sheet;
   function tinted() {
     if(sheet)return sheet;
-    const c=surface(288,288),ctx=c.getContext('2d');
+    const {width,height}=atlas;
+    const c=surface(width,height),ctx=c.getContext('2d');
     ctx.drawImage(atlas,0,0);
-    const image=ctx.getImageData(0,0,288,288),d=image.data;
-    for(let i=0;i<9;i++){
-      const colour=parseInt(colours[i].slice(1),16);
-      const rgb=[colour>>16,colour>>8&255,colour&255];
-      for(let y=0;y<96;y++)for(let x=0;x<96;x++) {
-        const j=4*((Math.floor(i/3)*96+y)*288+(i%3)*96+x);
-        const a=d[j]/255;
-        const alpha=Math.max(d[j],i>=2?d[j+1]*0.86:0);
-        for(let k=0;k<3;k++)d[j+k]=alpha?rgb[k]*(a*255/alpha):0;
-        d[j+3]=alpha;
+    const image=ctx.getImageData(0,0,width,height),d=image.data;
+    for(const [char,ink] of Object.entries(colours)){
+      const code=char.charCodeAt(0),colour=parseInt(ink.slice(1),16);
+      for(let y=0;y<16;y++)for(let x=0;x<12;x++){
+        const j=4*((Math.floor(code/16)*16+y)*width+(code%16)*12+x);
+        d[j+3]=d[j];d[j]=colour>>16;d[j+1]=colour>>8&255;d[j+2]=colour&255;
       }
     }
     ctx.putImageData(image,0,0);sheet=c;return c;
   }
-  function letter(ctx,id,x,y,size) {
-    ctx.drawImage(tinted(),id%3*96,Math.floor(id/3)*96,96,96,x,y,size,size);
+  function letter(ctx,code,x,y){
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(tinted(),code%16*12,Math.floor(code/16)*16,12,16,x,y,36,48);
   }
   function portrait(canvas,id){
-    canvas.width=canvas.height=96;
-    ready.then(()=>letter(canvas.getContext('2d'),id==='witch'?8:7,0,0,96));
+    canvas.width=36;canvas.height=48;
+    ready.then(()=>letter(canvas.getContext('2d'),(id==='witch'?'W':'T').charCodeAt(0),0,0));
   }
 
-  // No WebGL? Use the empty rooms rendered by the native graph. State,
-  // traces and letters are still live. This view redraws only on input.
+  // Keep the static torchlit letters from the native graph. Replace just
+  // the cells occupied by the player, creatures and rune with bare floor.
   async function still(canvas){
-    const plates=CellarStudy.floor.map(load);
-    await Promise.all(plates.map(p=>p.decode()));
+    const ink=CellarStudy.ink.map(load),bare=CellarStudy.bare.map(load);
+    await Promise.all([...ink,...bare].map(p=>p.decode()));
     const ctx=canvas.getContext('2d');
     function stroke(colour,width,...points) {
       ctx.strokeStyle=colour;ctx.lineWidth=width;ctx.beginPath();
       for(const [x,y] of points)ctx.lineTo(x,y);
       ctx.stroke();
     }
-    function mark(layer,i,colour) {
-      const j=i+layer;
+    function light(x,y,r,colour) {
+      const glow=ctx.createRadialGradient(x,y,1,x,y,r);
+      glow.addColorStop(0,colour+'68');glow.addColorStop(.5,colour+'20');glow.addColorStop(1,colour+'00');
+      ctx.fillStyle=glow;ctx.fillRect(x-r,y-r,2*r,2*r);
+    }
+    function mark(data,j,colour) {
       const edges=data[j],wave=data[j+1],hit=data[j+2],push=data[j+3];
       if(!wave&&!hit&&!push)return;
-      ctx.fillStyle=colour+'40';ctx.fillRect(-32,-32,64,64);
-      ctx.save();
+      light(0,0,23,colour);
       for(let k=0;k<4;k++){
         ctx.save();
         ctx.rotate([Math.PI,0,-Math.PI/2,Math.PI/2][k]);
-        if(edges&(1<<k))stroke(colour,2.2,[0,0],[9,5],[17,-3],[21,3],[32,0]);
+        if(edges&(1<<k))stroke(colour,1.6,[0,0],[6,3],[10,-3],[14,2],[k<2?20:24,0]);
         if(push===k+1){
-          stroke(colour,2.7,[-18,0],[22,0]);
-          stroke(colour,2.7,[11,-12],[23,0],[11,12]);
+          stroke(colour,2,[-13,0],[14,0]);
+          stroke(colour,2,[6,-8],[14,0],[6,8]);
         }
         ctx.restore();
       }
       if(wave===1||push>4){
-        ctx.strokeStyle=colour;ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(0,0,24,0,2*Math.PI);ctx.stroke();
+        ctx.strokeStyle=colour;ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(0,0,15,18,0,0,2*Math.PI);ctx.stroke();
       }
-      if(hit)stroke(colour,2.5,[0,29],[29,0],[0,-29],[-29,0],[0,29]);
-      ctx.restore();
+      if(hit)stroke(colour,1.8,[0,23],[19,0],[0,-23],[-19,0],[0,23]);
     }
-    let data;
+    const x=p=>40*(5+p%15),y=p=>48*(2+Math.floor(p/15));
     return frame=>{
-      data=frame.data;
-      if(frame.strength)ctx.drawImage(plates[frame.room],0,0);
-      else{ctx.fillStyle='#090c14';ctx.fillRect(0,0,960,576);}
+      const {data,mage,witch,rune}=frame;
+      if(frame.strength){
+        ctx.drawImage(ink[frame.room],0,0);
+        for(let p=0;p<135;p++){
+          if(data[4*p]===data[4*p+1])continue;
+          const left=x(p)-20,top=y(p)-24;
+          ctx.drawImage(bare[frame.room],left,top,40,48,left,top,40,48);
+        }
+        ctx.globalCompositeOperation='lighter';
+        if(mage>=0)light(x(mage),y(mage),118,'#af823e');
+        if(witch>=0)light(x(witch),y(witch),110,'#cb2575');
+        if(rune>=0)light(x(rune),y(rune),62,'#ec9e1b');
+        ctx.globalCompositeOperation='source-over';
+      }else{ctx.fillStyle='#05070d';ctx.fillRect(0,0,960,576);}
       for(let p=0;p<135;p++){
-        const i=4*p,id=data[i+1],flags=data[i+2];
-        ctx.save();ctx.translate(32+64*(p%15),32+64*Math.floor(p/15));
-        if(frame.strength&&id>=5) {
-          const glow=ctx.createRadialGradient(0,0,3,0,0,56);
-          glow.addColorStop(0,colours[id]+'5e');glow.addColorStop(1,colours[id]+'00');
-          ctx.fillStyle=glow;ctx.fillRect(-56,-56,112,112);
+        const i=4*p,code=data[i+1],flags=data[i+2],c=String.fromCharCode(code);
+        ctx.save();ctx.translate(x(p),y(p));
+        if(frame.power){
+          mark(data,540+i,'#75ecff');mark(data,1080+i,'#ff88db');
+          if('@TW*'.includes(c))light(0,0,20,'#04080d');
         }
-        if(frame.power){mark(540,i,'#75ecff');mark(1080,i,'#ff88db');}
-        if(flags&4)stroke('#ffd459',2,[-29,0],[0,-29],[29,0],[0,29],[-29,0]);
-        if(flags&1)for(let k=0;k<4;k++){
-          stroke('#ffda81',3,[17,29],[29,29],[29,17]);ctx.rotate(Math.PI/2);
+        if(!frame.strength||code!==data[i]){
+          if(frame.strength){ctx.shadowColor=colours[c];ctx.shadowBlur=6;}
+          letter(ctx,code,-18,-24);
+          ctx.shadowBlur=0;
         }
-        if(flags&2)stroke('#72fcff',2.5,[-11,25],[11,25]);
-        if(flags&8)stroke('#ff99cc',3,[-9,-26],[9,-26]);
-        if(p===frame.hover){ctx.strokeStyle='#e0f1ffbb';ctx.lineWidth=1.5;ctx.strokeRect(-29,-29,58,58);}
-        letter(ctx,id,-32,-32,64);
+        if(flags&1){
+          for(const side of [-1,1])
+            stroke('#ffc353',2.5,[10*side,-22],[19*side,-22],[19*side,22],[10*side,22]);
+        }
+        if(flags&2)stroke('#3becff',3,[-10,22],[10,22]);
+        if(flags&8)for(const side of [-1,1])stroke('#ff86d3',3,[side*3,-22],[side*7,-22]);
+        if(flags&4&&c!=='*'){
+          stroke('#ffcf43',3,[8,-17],[16,-17]);stroke('#ffcf43',3,[12,-21],[12,-13]);
+        }
+        if(p===frame.hover){
+          ctx.fillStyle='#beecff32';ctx.fillRect(-20,-24,40,48);
+          for(const side of [-1,1])stroke('#cce3ff',3,[10*side,22],[20*side,22]);
+        }
         ctx.restore();
       }
     };
@@ -171,8 +192,9 @@ const CellarArt = (() => {
         select(list[(list.indexOf(mode)+1)%list.length]);
       },
       locate(e){
-        const box=holder.getBoundingClientRect();
-        const x=Math.floor((e.clientX-box.left)*15/box.width),y=Math.floor((e.clientY-box.top)*9/box.height);
+        const box=holder.firstElementChild?.getBoundingClientRect();
+        if(!box)return -1;
+        const x=Math.floor((e.clientX-box.left)*24/box.width-4.5),y=Math.floor((e.clientY-box.top)*12/box.height-1.5);
         return x>=0&&x<15&&y>=0&&y<9?y*15+x:-1;
       }
     };

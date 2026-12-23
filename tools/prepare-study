@@ -3,9 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 sources=${CONS_SOURCES:-$HOME/Repos/cl-lilac}
+. ./tools/revisions
 mkdir -p build/deps
 snapshot() {
-    local name=$1 commit=$2 path="build/deps/$1" tmp
+    local name=$1 commit=$2 path="build/deps/$1-$2" tmp
     if [[ -e $path ]]; then
         if [[ -e $path/.git && $(git -C "$path" rev-parse HEAD) == "$commit" ]] ||
            [[ -f $path/.cons-revision && $(cat "$path/.cons-revision") == "$commit" ]]; then
@@ -23,14 +24,13 @@ snapshot() {
     printf '%s\n' "$commit" >"$tmp/.cons-revision"
     mv -T "$tmp" "$path"
 }
-snapshot glisp c01d4e0ac90aca611aef4dbb8aae1f4206f28d00
-snapshot generix c67eb49243643ef6fdd5bd0a1de3cb6000224595
-snapshot cl-side2 95c943ca3d02f0186866d17d46f6ad1162f420ed
-make -C build/deps/glisp -j1 egl
-mkdir -p build/deps/generix/build
+snapshot glisp "$glisp_revision"
+snapshot generix "$generix_revision"
+snapshot cl-side2 "$side2_revision"
+make -C "build/deps/glisp-$glisp_revision" -j1 egl
+mkdir -p "build/deps/generix-$generix_revision/build"
 for lib in "$sources/generix/build"/lib{hal_wlroots,generix_font}.so; do
     cp "$lib" build/
-    cp "$lib" build/deps/generix/build/
+    cp "$lib" "build/deps/generix-$generix_revision/build/"
 done
-tools/glyphs
 echo "Prepared. Try ./study-game or ./study-game --smoke."

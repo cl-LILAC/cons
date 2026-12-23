@@ -1,8 +1,8 @@
-# CONS · A light in the cellar
+# CONS · The ASCII cellar
 
-A one-room roguelike in Common Lisp. Steal the golden λ and leave by the stairs. Both enemies can survive. Time passes only when you act.
+A one-room roguelike in Common Lisp. Steal the gold `*` and leave by the stairs `>`. Both enemies can survive. Time passes only when you act.
 
-[Play the GLisp study](https://cachyos-chungus2.tail1bffd0.ts.net:8712/artifacts/generix--cons-glisp) · [Switchyard preview](https://cachyos-chungus2.tail1bffd0.ts.net:8712/#artifacts/generix--cons-glisp) · [Original sprite study](https://cachyos-chungus2.tail1bffd0.ts.net:8712/artifacts/generix--cons-cellar) · [Design direction](ARCHITECTURE.md)
+[Play the ASCII study](https://cachyos-chungus2.tail1bffd0.ts.net:8712/artifacts/generix--cons-glisp) · [Switchyard preview](https://cachyos-chungus2.tail1bffd0.ts.net:8712/#artifacts/generix--cons-glisp) · [Original sprite study](https://cachyos-chungus2.tail1bffd0.ts.net:8712/artifacts/generix--cons-cellar) · [Design direction](ARCHITECTURE.md)
 
 ## Try the opening exchange
 
@@ -12,12 +12,14 @@ Start with **Undertow** ready. Hold **Space** or click **Preview**. Press **]** 
 |---|---|
 | `@`, `T`, `W` | You, troll, witch |
 | `#`, `.`, `~`, `=` | Wall, floor, water, copper |
-| `λ`, `>` | The golden rune and the stairs |
-| Amber corners, blue underline | Aimed body, wet body |
+| `*`, `>` | The golden rune and the stairs |
+| Amber brackets, blue underline | Aimed body, wet body |
 | Cyan or rose trace | Your spell or the witch’s |
 | Ring, diamond, arrow | Spark origin, hit, shove |
 
-**F** cycles Live, Still and Plain. **[** and **]** step between effects. In Generix, right-click a tile to inspect the last exchange. In the browser, point at a hit or tap a trace to isolate the expression. Spell editing, aim and movement all use the same underlying rules across the three layouts.
+**F** cycles Live, Still and Plain. In Plain, the same 15 × 9 characters carry the room on their own. Point at a square to read what is underneath a body. In The dry crossing, for example, the witch stands on the rune. Look for the small gold mark at H5.
+
+**[** and **]** step between effects. In Generix, right-click a tile to inspect the last exchange. In the browser, point at a hit or tap a trace to isolate the expression. Spell editing, aim and movement all use the same underlying rules across the three layouts.
 
 ## Native Generix study
 
@@ -29,9 +31,11 @@ In a prepared checkout on a Wayland desktop, launch the isolated window from thi
 
 This runs SBCL with a private home and runtime directory inside `build/`. Closing the game ends the nested desktop. Nothing is installed. Use **E** to edit, **Esc** to leave the editor and **Enter** to cast. **7** and **8** select the two repeated spells once learned. The browser column below also covers the native keys for movement, targeting, spell selection, scrolls, rewriting, waiting, walking, retrying and choosing another layout.
 
-For a fresh checkout on a Generix development machine, run `tools/prepare-study` first. It copies the pinned GLisp, Generix and cl-side2 revisions from local Git objects into `build/deps/`, builds GLisp’s EGL shim, reuses the workstation’s Generix font and wlroots shims, and rasterizes the monospace glyphs. Set `CONS_SOURCES` to the directory containing those repositories if they are outside `~/Repos/cl-lilac`. The study uses the batched render graph in GLisp `c01d4e0`. That revision must be available locally.
+For a fresh checkout on a Generix development machine, run `tools/prepare-study` first. It copies the revisions in `tools/revisions` from local Git into separate directories in `build/deps/`, builds GLisp’s EGL shim and reuses the workstation’s Generix font and wlroots shims. Run preparation again when the pins change. Older snapshots stay in place. Set `CONS_SOURCES` to the directory containing those repositories if they are outside `~/Repos/cl-lilac`. GLisp `49f0eeb` includes the batched render graph and the corrected shader literal printer.
 
-The graphical study needs SBCL, a C compiler, Make, EGL and GLES 3, FreeType, fontconfig and FFmpeg with WebP support. The glyphs use Generix CADR Mono, with DejaVu Sans Mono as a substitute. The terminal needs only SBCL.
+Packaged desktop terminals export source paths for their own generation. The launcher keeps the study’s sources paired with its EGL library. For a deliberate override, use `CONS_GLISP_DIR`, `CONS_GLISP_EGL_LIB`, `CONS_GENERIX_DIR` or `CONS_CL_SIDE2_DIR`. The EGL library defaults to `build/libglisp_egl.so` under the chosen GLisp directory.
+
+The graphical study needs SBCL, a C compiler, Make, EGL and GLES 3 plus the Generix runtime dependencies. Lisp builds the map font in memory. Only the web proof needs FFmpeg with WebP support. The terminal needs only SBCL.
 
 ```sh
 ~/.local/bin/agent-heavy ./tools/prepare-study
@@ -60,7 +64,7 @@ Try **p 3** and **p 4** in the terminal, pressing any key after each preview to 
 | Write a spell | Start with ( and finish with Enter | Edit the incantation directly |
 | Cast prepared spell | Space | Enter, or Ctrl+Enter while editing |
 | Burn the scroll or learn its word | B or L | B or L |
-| Use a learned repeat | 7 double push, 8 double spark, or type | × Twice wraps the current spell |
+| Use a learned repeat | 7 double push, 8 double spark, or type | x2 Twice wraps the current spell |
 | Rewrite an unfinished chant | R | R |
 | Wait for mana | Period | Period or Wait |
 | Walk to the next objective in a cleared room | G | G or Walk |
@@ -112,7 +116,7 @@ The small ASDF systems in `cons.asd` load the portable rules, scene projection, 
 
 Each event starts with the original four fields, followed by an optional cause. `(id caster path form)` records the event index of this invocation, the speaker, the path in the released expression, and the resolved subform. Path indices include the operator at index zero. Two visits to the same form through `twice` have separate IDs. A changed target is visible in the released form.
 
-`src/scene.lisp` turns these facts into three 15 × 9 texture pages. One carries the terrain, glyphs and markers. Two carry the speakers’ traces. The map never re-evaluates a spell to decide where to draw lightning. `study/shaders.lisp` paints the light at 240 × 144 and the letters at 960 × 576. The screen clock changes illumination and ripple positions. It cannot advance a turn.
+`src/scene.lisp` turns these facts into three 15 × 9 texture pages. One carries two ASCII bytes per square for the floor and visible character, plus flags for aim, wet feet, the rune and a chant. Two carry the speakers’ traces. The map never re-evaluates a spell to decide where to draw lightning. `study/shaders.lisp` paints the light at 240 × 144 and the letters at 960 × 576. The 12 × 16 strikes in `study/type.lisp` use the character code as the atlas address. The viewport is 24 columns by 12 rows with the room centered. The dim characters outside the boundary are decorative. A smaller browser crops only those margins. The screen clock animates the light, embers, currents and spell traces independently of turns.
 
 ## Verification and optional web build
 
@@ -125,6 +129,6 @@ Each event starts with the original four fields, followed by an optional cause. 
 
 The first command uses only SBCL. After study preparation, the web build uses curl, tar, sha256sum, Python 3 and Node. It fetches a pinned JSCL source archive on first use, verifies its digest and compiles the same rules and projection. It compares every replay state and every byte of each scene, including individual spell traces, across runtimes. Dynamic JavaScript compilation stays disabled.
 
-The build writes a single offline `previews/index.html` with the actual GLisp shader output. Run the native smoke test before packing to include a desktop screenshot in **Field notes → Inside Generix**. The last two commands run Firefox in disposable profiles. The first forces the 2D fallback with still rooms rendered by the native shaders. The second uses a private Wayland session. It opens and closes the native launcher, then exercises WebGL 2 and compares the lit framebuffer to the EGL proof.
+The build writes a single offline `previews/index.html` with the actual GLisp shader output. Run the native smoke test before packing to include a desktop screenshot in **Field notes → Inside Generix**. The last two commands run Firefox in disposable profiles. The first forces the 2D fallback, which combines static GLisp lighting with live characters and traces. The second launches the real game from a private Wayland session with conflicting desktop paths, closes it and compares WebGL 2 frames to EGL. The proof checks the strokes of all 135 squares against the CPU character masks. The unlit WebGL frame must agree exactly. The lit comparisons include both speakers together and each spark in isolation.
 
 The browser edition includes the [JSCL runtime](https://github.com/jscl-project/jscl/tree/228857f4552a404a203407778dee1308efa84314). Its license and matching source archive are embedded under **Field notes → About the build**. The SBCL game has no dependency on JSCL.

@@ -17,7 +17,7 @@
   :description "Independent GLisp rendering and benchmarking"
   :depends-on ("cons/scene" "glisp/egl")
   :serial t
-  :components ((:file "study/shaders") (:file "study/renderer")))
+  :components ((:file "study/shaders") (:file "study/type") (:file "study/renderer")))
 
 (asdf:defsystem "cons/generix"
   :description "The flooded cellar in an SBCL desktop image"

@@ -1,7 +1,7 @@
 ;;;; CONS — The flooded cellar. No part of player input passes through READ.
 (defpackage :cons.cellar
   (:use :cl)
-  (:export :new-game :act :plan-spell :incantations :describe-room))
+  (:export :new-game :act :plan-spell :incantations :describe-room :describe-cell))
 (in-package :cons.cellar)
 
 ;; Keep FORMAT controls literal so JSCL can expand them at build time.

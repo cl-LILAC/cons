@@ -3,7 +3,7 @@ function createCellar(runtime) {
   const I = runtime.internals;
   const entry = name => I.lisp_to_js(I.intern(name, 'CONS.CELLAR').fvalue);
   const start = entry('NEW-GAME'), apply = entry('ACT'), plan = entry('PLAN-SPELL');
-  const describe = entry('DESCRIBE-ROOM'), ready = entry('INCANTATIONS');
+  const describe = entry('DESCRIBE-ROOM'), square = entry('DESCRIBE-CELL'), ready = entry('INCANTATIONS');
   const scene = entry('SCENE'), causes = entry('CAUSES');
   function plain(x) {
     if (x instanceof I.Cons) {
@@ -28,6 +28,7 @@ function createCellar(runtime) {
     });
     w.events ||= [];
     w.causes = plain(causes(state)) || [];
+    w.describeCell = p => square(state,p);
     w.scene = (focus = 0) => plain(scene(state,focus));
     return w;
   }

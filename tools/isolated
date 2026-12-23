@@ -3,12 +3,13 @@
 # stored outside those sources. Keep all four inputs from the same study.
 set -eu
 cd "$(dirname "$0")/.."
-GLISP_DIR=${CONS_GLISP_DIR:-$PWD/build/deps/glisp}
-GENERIX_DIR=${CONS_GENERIX_DIR:-$PWD/build/deps/generix}
-CL_SIDE2_DIR=${CONS_CL_SIDE2_DIR:-$PWD/build/deps/cl-side2}
+. ./tools/revisions
+GLISP_DIR=${CONS_GLISP_DIR:-$PWD/build/deps/glisp-$glisp_revision}
+GENERIX_DIR=${CONS_GENERIX_DIR:-$PWD/build/deps/generix-$generix_revision}
+CL_SIDE2_DIR=${CONS_CL_SIDE2_DIR:-$PWD/build/deps/cl-side2-$side2_revision}
 GLISP_EGL_LIB=${CONS_GLISP_EGL_LIB:-$GLISP_DIR/build/libglisp_egl.so}
 for file in "$GLISP_DIR/glisp.asd" "$GENERIX_DIR/generix.asd" \
-            "$CL_SIDE2_DIR/cl-side2.asd" "$GLISP_EGL_LIB" "$PWD/build/glyphs.rgba"; do
+            "$CL_SIDE2_DIR/cl-side2.asd" "$GLISP_EGL_LIB"; do
     if [ ! -r "$file" ]; then
         printf 'CONS cannot read %s. Run ./tools/prepare-study in %s.\n' "$file" "$PWD" >&2
         exit 1

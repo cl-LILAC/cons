@@ -5,4 +5,11 @@ export XDG_RUNTIME_DIR="$(mktemp -d "$PWD/build/wl.XXXXXX")"
 export WLR_RENDERER=pixman GENERIX_NO_XWAYLAND=1
 trap 'rmdir "$XDG_RUNTIME_DIR" 2>/dev/null || true' EXIT
 unset DISPLAY WAYLAND_DISPLAY
+# An absent socket or a mismatched graphics path should produce an
+# actionable message, without dropping into the Lisp debugger.
+if WAYLAND_DISPLAY="$XDG_RUNTIME_DIR/absent" ./study-game >build/no-display.log 2>&1; then exit 1; fi
+grep -q 'cannot find a Wayland desktop' build/no-display.log
+if CONS_GLISP_EGL_LIB="$XDG_RUNTIME_DIR/absent" ./study-game --smoke >build/no-egl.log 2>&1; then exit 1; fi
+grep -q 'tools/prepare-study' build/no-egl.log
+if grep -q 'Unhandled' build/no-display.log build/no-egl.log; then exit 1; fi
 tools/isolated sbcl --noinform --no-sysinit --no-userinit --script tests/wayland.lisp

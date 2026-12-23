@@ -5,7 +5,7 @@
 (asdf:load-system "glisp/egl")
 (let ((library (uiop:getenv "GLISP_EGL_LIB"))
       (renderer (glisp.egl:egl-renderer-info)))
-  (unless renderer
-    (format *error-output* "~&CONS could not initialize EGL with ~a. Check the driver or run ./tools/prepare-study to rebuild the graphics library. The terminal game is available with ./play.~%" library)
+  (unless (and renderer (glisp.egl:egl-gles3-p))
+    (format *error-output* "~&CONS could not initialize OpenGL ES 3 with ~a. Check the driver or run ./tools/prepare-study to rebuild the graphics library. The terminal game is available with ./play.~%" library)
     (uiop:quit 1))
   (format t "~&GLisp: ~a via ~a~%" renderer library))

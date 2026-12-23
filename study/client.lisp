@@ -122,6 +122,10 @@
             ((not valid) (text v :report "Walk to regain one mana or wait for two."))
             (t (text v :report (report v)))))))
 
+(defun read-square (v)
+  (text v :here (if (minusp (over v)) "~ Water    = Copper    # Wall"
+                    (game:describe-cell (shown v) (over v)))))
+
 (defun refresh (v)
   (let* ((w (shown v)) (now (room-now v)) (active (playing now))
          (cleared (eq (getf now :aim) :mage)) (paper (getf now :paper))
@@ -131,6 +135,7 @@
       (text v :stats (format nil "@  ~d life    ~d mana    Beat ~2,'0d    ~a"
                              (body-hp w :mage) (getf w :mana) (getf w :time) (second (first conditions))))
       (text v :goal goal)
+      (read-square v)
       (loop for id in '(:troll :witch) for name in '("T   Troll" "W   Witch")
             for desc in (cdr conditions) do
         (text v id (format nil "~a    ~d hp   ~a   ~a" name (body-hp w id) (first desc) (second desc)))
@@ -187,8 +192,13 @@
 (defun locate-cell (v x y)
   (multiple-value-bind (dx dy w h) (board-rect v)
     (let ((a (- x dx (ui-x v))) (b (- y dy (ui-y v))))
-      (if (and (<= 0 a) (< a w) (<= 0 b) (< b h))
-          (+ (floor (* a 15) w) (* 15 (floor (* b 9) h))) -1))))
+      ;; Inverse of CONS-GRID. Never pick the shadowed rock in the margins.
+      (when (and (plusp w) (plusp h))
+        (let ((col (floor (- (* 48 a) (* 9 w)) (* 2 w)))
+              (row (floor (- (* 24 b) (* 3 h)) (* 2 h))))
+          (when (and (<= 0 col 14) (<= 0 row 8))
+            (return-from locate-cell (+ col (* 15 row))))))
+      -1)))
 
 (defun trace-at (v p)
   (let* ((w (shown v))
@@ -200,7 +210,7 @@
   (declare (ignore mods))
   (let ((p (locate-cell v x y)) (w (room-now v)))
     (case phase
-      (:motion (unless (= p (over v)) (setf (over v) p) (paint-room v)))
+      (:motion (unless (= p (over v)) (setf (over v) p) (read-square v) (paint-room v)))
       (:press
        (when (>= p 0)
          (cond ((or (= button 273) (future v)) (trace-at v p))
@@ -225,9 +235,9 @@
 (defun make-controls (v)
   (flet ((pair (a b) (ui-row :padding 0 :gap 5 a b))
          (action (id label cmd)
-           (ui-btn label (lambda () (accept-action v cmd)) :id id :weight 1 :align :center))
+           (ui-btn label (lambda () (accept-action v cmd)) :id id :font :mono :weight 1 :align :center))
          (pick (label i)
-           (ui-btn label (lambda () (prepare v i)) :min-w 118 :weight 1 :align :left))
+           (ui-btn label (lambda () (prepare v i)) :font :mono :min-w 118 :weight 1 :align :left))
          (label (id &optional (font :mono-small))
            (ui-lbl "" :font font :id id :shrink-p t))
          (trace-button (id i)
@@ -258,15 +268,16 @@
         ;; On a short desktop only the sidebar should scroll. Reserve the
         ;; full editor and status bar even when all four trace buttons appear.
         (ui-scroll
-          (ui-col :gap 3 :padding 6 :raised-p t
+          (ui-col :gap 2 :padding 6 :raised-p t
             (head "OBJECTIVE")
-            (label :goal :ui)
+            (label :goal)
+            (label :here)
             (make-instance 'ui-divider)
             (head "AIM     T  Switch")
             (ui-btn "" (lambda () (aim v :troll)) :id :troll :font :mono :shrink-p t)
-            (label :troll-intent :ui)
+            (label :troll-intent :mono)
             (ui-btn "" (lambda () (aim v :witch)) :id :witch :font :mono :shrink-p t)
-            (label :witch-intent :ui)
+            (label :witch-intent :mono)
             (label :chant)
             (pair (action :rewrite "R   Rewrite" "r") (action :wait ".   Wait" "."))
             (make-instance 'ui-divider)
@@ -280,12 +291,12 @@
             (ui-btn "Wrap in (twice ...)" (lambda () (repeat-spell v)) :id :twice :align :center)
             (make-instance 'ui-divider)
             (head "SPELL TRACE")
-            (label :hint :ui)
+            (label :hint :mono)
             (pair (trace-button :one 1) (trace-button :two 2))
             (pair (trace-button :three 3) (trace-button :four 4)))
           :id :sidebar :auto-hide-p t :shrink-p t :weight 0 :min-w 298))
       (ui-toolbar :padding 0 :gap 6
-        (ui-lbl "Spell" :font :ui-bold)
+        (ui-lbl "Spell" :font :mono-bold)
         (make-instance 'ui-text-input :id :spell :font :mono :weight 1 :value ""
           :tooltip "Edit your spell. Enter casts. Esc returns to the map."
           :on-change (lambda (n value) (declare (ignore n value)) (cancel-look v) (cost v)))
@@ -293,7 +304,7 @@
         (ui-btn "Preview" (lambda () (look v)) :id :peek :min-w 84 :align :center)
         (ui-btn "Cast" (lambda () (cast v)) :id :cast :primary t :min-w 78 :align :center))
       (ui-status-bar :id :shortcuts
-        (ui-lbl "WASD  Move     Space  Preview     Enter  Cast     E  Edit     Right-click  Trace     @  You     λ  Rune     >  Stairs"
+        (ui-lbl "WASD  Move     Space  Preview     Enter  Cast     E  Edit     Right-click  Trace     @  You     *  Rune     >  Stairs"
                 :font :mono-small :shrink-p t :weight 1)))))
 
 (defun release-view (v)
@@ -361,7 +372,7 @@
           (cancel-look b))))
     (when (and v (lantern v))
       (let ((off (and (>= (over v) 0) (not (eq v (ui-hovered-node (ui-root-of v)))))))
-        (when off (setf (over v) -1))
+        (when off (setf (over v) -1) (read-square v))
         (when (or off (and (zerop (mode v)) (>= (stamp) (due v)))) (paint-room v))))))
 
 (define-application flooded-cellar (:title "CONS" :default-activity :dev)
