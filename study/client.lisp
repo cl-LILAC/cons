@@ -100,7 +100,7 @@
 (defun room-now (v) (sess:session-world (run-now v)))
 (defun shown-world (v) (sess:session-world (shown-run v)))
 (defun playing-p (w) (eq (getf w :result) :playing))
-(defun body-hp (w actor) (getf (getf w actor) :hp))
+(defun body-hp (w actor) (game:hp w actor))
 (defun stamp () (get-internal-real-time))
 (defun seconds (a b) (/ (float (- a b)) internal-time-units-per-second))
 (defun current-cause (v)
@@ -160,11 +160,13 @@
       (t (format nil "~{~a~^  ~}" (mapcar #'fourth (or lines events)))))))
 
 (defun current-plan (v)
-  (game:plan-spell (string-downcase (spell-src v)) (getf (room-now v) :learned)))
+  (let ((w (room-now v)))
+    (game:plan-spell (string-downcase (spell-src v)) (getf w :learned) (getf w :glyphs))))
 
 (defun role-color (role)
   (case role
     (:verb  +col-cyan+)
+    (:glyph +col-violet+)
     (:form  +col-violet+)
     (:test  +col-gold+)
     (:ref   +col-ink+)
@@ -347,7 +349,7 @@
                              (t +col-border+)))
            (map-title (format nil "MAP · ~a" (first desc)))
            (map-footer (if (minusp (over-cell v))
-                           "@ You · * Rune · > Stairs · ~ Water · = Copper · # Wall"
+                           "@ You · * Rune · ? Glyph · ! ID · > Stairs · ~ Water · = Copper"
                            (game:describe-cell world (over-cell v)))))
       (push-box ops cw lh left-x body-y left-w map-box-h map-title map-border
                 :fill +col-bg+ :title-col (if (future-run v) +col-cyan+ +col-gold+)
@@ -591,7 +593,9 @@
             (push-rect ops (+ sx cw) (- y 1) (- sw (* 2 cw)) (+ lh 1)
                        (if hov +col-hover+ +col-select+)))
           (if entry
-              (let* ((plan (game:plan-spell (getf entry :source) (getf now-world :learned)))
+              (let* ((plan (game:plan-spell (getf entry :source)
+                                            (getf now-world :learned)
+                                            (getf now-world :glyphs)))
                      (cost (if (getf plan :mana)
                                (format nil "~dmp ~db" (getf plan :mana) (getf plan :beats))
                                "err"))
@@ -608,12 +612,15 @@
         (incf y (+ lh 1)))
       (incf y 4)
 
-      ;; SCROLL section (at bottom if room remains)
+      ;; SCROLLS & GLYPHS section (at bottom if room remains)
       (when (< (+ y (* 3 lh)) (+ body-y body-h (- lh)))
-        (push-divider ops cw sx y sw "SCROLL" +col-border+)
+        (push-divider ops cw sx y sw "SCROLLS & GLYPHS" +col-border+)
         (incf y (+ lh 2))
-        (let ((paper (getf now-world :paper))
-              (learned (getf now-world :learned)))
+        (let* ((paper (getf now-world :paper))
+               (learned (getf now-world :learned))
+               (id-cnt (or (getf now-world :id-scrolls) 0))
+               (disc (game:discovered-glyphs (getf now-world :glyphs)))
+               (unid (game:unidentified-glyphs (getf now-world :glyphs))))
           (push-text ops ix y
                      (cond (paper "(twice (push target))")
                            (learned "Learned: (twice ...)")
@@ -621,19 +628,36 @@
                      (if paper +col-gold+ (if learned +col-violet+ +col-dim+)))
           (incf y (+ lh 2))
           (let ((ax ix))
-            (incf ax (+ 8 (push-button-chip v ops cw lh ax y "[B] Burn free" :act-burn
+            (incf ax (+ 6 (push-button-chip v ops cw lh ax y "[B] Burn" :act-burn
                                             (lambda () (submit-cmd v "b"))
                                             :fg +col-gold+ :bg #x261f12ff
                                             :disabled-p (not (and active paper (not cleared))))))
-            (push-button-chip v ops cw lh ax y "[L] Study twice" :act-study
-                              (lambda () (submit-cmd v "l"))
-                              :fg +col-violet+ :bg #x22172eff
-                              :disabled-p (not (and active paper)))))))
+            (incf ax (+ 6 (push-button-chip v ops cw lh ax y "[L] Study" :act-study
+                                            (lambda () (submit-cmd v "l"))
+                                            :fg +col-violet+ :bg #x22172eff
+                                            :disabled-p (not (and active paper)))))
+            (push-button-chip v ops cw lh ax y (format nil "[I] ID (~d)" id-cnt) :act-id
+                              (lambda () (submit-cmd v "i"))
+                              :fg +col-cyan+ :bg #x122630ff
+                              :disabled-p (not (and active (plusp id-cnt) unid))))
+          (incf y (+ lh 4))
+          (when (< (+ y lh) (+ body-y body-h (- lh)))
+            (let ((gstr (if disc
+                            (format nil "Glyphs: ~{~a~^ · ~}"
+                                    (mapcar (lambda (g)
+                                              (if (getf g :identified)
+                                                  (format nil "~a✓" (getf g :keyword))
+                                                  (format nil "~a?~d/~d" (getf g :alias)
+                                                          (getf g :uses) (getf g :needed))))
+                                            disc))
+                            "Glyphs: step on ? to glean")))
+              (push-text ops ix y (clip-str gstr sc)
+                         (if unid +col-violet+ (if disc +col-cyan+ +col-faint+))))))))
 
     ;; 6. BOTTOM SHORTCUT LINE
     (let ((fy (- h ftr-h)))
       (push-text ops (+ pad 4) (+ fy 2)
-                 (clip-str "WASD/Arrows Move · T Aim · . Wait · 1-8/F1-F4 Spells · E Grimoire · V Strip · Space Preview · Enter Cast · [ ] Trace · F Light"
+                 (clip-str "WASD Move · T Aim · . Wait · 1-8/F1-F4 Spells · E Grimoire · V Strip · I Identify · Space Preview · Enter Cast · F Light"
                            (max 20 (- (floor w cw) 2)))
                  +col-dim+))))
 
@@ -752,10 +776,15 @@
                   :fill +col-bg+ :title-col (if struct-p +col-cyan+ +col-gold+))
         (incf y (+ lh 4))
         ;; Status / cost line
-        (let ((stat (if mana
-                        (format nil "✓ Valid · ~d mp · ~d beat~:p · ~d words" mana beats words)
-                        (format nil "✗ ~a" (or (getf plan :error) "Unfinished spell")))))
-          (push-text ops bx y (clip-str stat bw-chars) (if mana +col-mint+ +col-coral+) :font :mono-bold))
+        (let ((stat (cond ((and mana (getf plan :veiled))
+                           (format nil "? Veiled · ~d mp · ~d beat~:p · cast live or [I] ID" mana beats))
+                          (mana (format nil "✓ Valid · ~d mp · ~d beat~:p · ~d words" mana beats words))
+                          (t (format nil "✗ ~a" (or (getf plan :error) "Unfinished spell"))))))
+          (push-text ops bx y (clip-str stat bw-chars)
+                     (cond ((and mana (getf plan :veiled)) +col-violet+)
+                           (mana +col-mint+)
+                           (t +col-coral+))
+                     :font :mono-bold))
         (incf y (+ lh 6))
         ;; Main editor surface
         (let ((ed-y y) (ed-h (max 120 (- inner-h (* 9 lh) 28))))
@@ -880,24 +909,25 @@
                                 (lambda () (close-grimoire v) (cast-prepared v))
                                 :fg +col-mint+ :bg #x132722ff :disabled-p (not valid)))))
 
-      ;; COLUMN 3: KNOWN WORDS REFERENCE
+      ;; COLUMN 3: KNOWN WORDS & DISCOVERED GLYPHS REFERENCE
       (let ((y inner-y) (c3-cols (floor c3-w cw)))
-        (push-box ops cw lh c3-x inner-y c3-w inner-h "KNOWN WORDS" +col-border+ :fill +col-bg+)
+        (push-box ops cw lh c3-x inner-y c3-w inner-h "KNOWN WORDS & GLYPHS" +col-border+ :fill +col-bg+)
         (incf y (+ lh 4))
-        (dolist (entry (sess:spell-vocabulary learned))
+        (dolist (entry (sess:spell-vocabulary learned (getf now-world :glyphs)))
           (destructuring-bind (word cost summary) entry
             (when (< (+ y (* 2 lh)) (+ inner-y inner-h (- (* 2 lh))))
-              (let ((wcol (cond ((member word '("push" "spark" "blink") :test #'equal) +col-cyan+)
+              (let ((wcol (cond ((member word '("push" "spark" "blink" "soak" "pull" "siphon") :test #'equal) +col-cyan+)
                                 ((member word '("do" "if" "let" "twice") :test #'equal) +col-violet+)
+                                ((search "?" cost) +col-violet+)
                                 (t +col-gold+))))
                 (push-text ops (+ c3-x (* 2 cw)) y word wcol :font :mono-bold)
-                (push-text ops (+ c3-x (* 11 cw)) y cost +col-dim+)
+                (push-text ops (+ c3-x (* 10 cw)) y cost (if (search "?" cost) +col-violet+ +col-dim+))
                 (push-text ops (+ c3-x (* 2 cw)) (+ y lh -1)
                            (clip-str summary (max 10 (- c3-cols 4))) +col-ink+)
-                (incf y (+ (* 2 lh) 3))))))
+                (incf y (+ (* 2 lh) 2))))))
         (let ((fy (+ inner-y inner-h (- (* 3 lh)) 2)))
           (push-text ops (+ c3-x (* 2 cw)) fy "3 words = 1 beat" +col-gold+)
-          (push-text ops (+ c3-x (* 2 cw)) (+ fy lh) "Saved spells keep full cost." +col-dim+))))))
+          (push-text ops (+ c3-x (* 2 cw)) (+ fy lh) "Use [r] Cycle to slot glyphs." +col-dim+))))))
 
 (defun rebuild-all (v)
   (let ((w (max 640 (ui-w v)))
@@ -968,16 +998,27 @@
 (defun submit-cmd (v command &optional preview)
   (setf (last-err v) nil)
   (if preview
-      (multiple-value-bind (next err) (sess:preview (run-now v) command)
-        (if err
-            (progn (setf (future-run v) nil (last-err v) err) (sync-scene v))
-            (progn (setf (future-run v) next (trace-index v) 0) (sync-scene v))))
+      (multiple-value-bind (next err veiled-p) (sess:preview (run-now v) command)
+        (cond
+          (veiled-p
+           (setf (future-run v) nil (last-err v) err)
+           (when (grimoire-open-p v) (setf (edit-msg v) err))
+           (sync-scene v))
+          (err
+           (setf (future-run v) nil (last-err v) err)
+           (sync-scene v))
+          (t
+           (setf (future-run v) next (trace-index v) 0)
+           (sync-scene v))))
       (multiple-value-bind (next err) (sess:submit (run-now v) command)
         (setf (future-run v) nil (flash v) nil)
         (if err
             (progn (setf (last-err v) err) (sync-scene v))
             (progn
               (setf (run-now v) next (flash v) (stamp) (trace-index v) 0)
+              (dolist (pair (sess:session-newly-identified next))
+                (setf (spell-src v)
+                      (game:rewrite-spell-alias (spell-src v) (car pair) (cdr pair))))
               (sync-scene v))))))
 
 (defun cast-prepared (v)
@@ -1099,11 +1140,13 @@
   (if (eq (edit-mode v) :structural) (enter-text-mode v) (leave-text-mode v)))
 
 (defun apply-struct (v fn)
-  (let* ((learned (getf (room-now v) :learned))
+  (let* ((w (room-now v))
+         (learned (getf w :learned))
+         (glyphs (getf w :glyphs))
          (plan (current-plan v))
          (tree (getf plan :tree)))
     (when tree
-      (multiple-value-bind (new-tree new-path err) (funcall fn tree (node-path v) learned)
+      (multiple-value-bind (new-tree new-path err) (funcall fn tree (node-path v) learned glyphs)
         (if err
             (setf (edit-msg v) err)
             (setf (spell-src v) (ed:format-spell-flat new-tree)
@@ -1115,11 +1158,13 @@
 
 (defun apply-wrap (v kind)
   (setf (wrap-menu-p v) nil)
-  (let* ((learned (getf (room-now v) :learned))
+  (let* ((w (room-now v))
+         (learned (getf w :learned))
+         (glyphs (getf w :glyphs))
          (plan (current-plan v))
          (tree (getf plan :tree)))
     (when tree
-      (multiple-value-bind (new-tree new-path err) (ed:wrap-node tree (node-path v) kind learned)
+      (multiple-value-bind (new-tree new-path err) (ed:wrap-node tree (node-path v) kind learned glyphs)
         (if err
             (setf (edit-msg v) err)
             (setf (spell-src v) (ed:format-spell-flat new-tree)
@@ -1218,9 +1263,9 @@
                   ((or (= button 273) (future-run v)) (trace-at v p))
                   ((= button 272)
                    (let* ((foe (find-if (lambda (id) (and (plusp (body-hp w id))
-                                                          (= p (getf (getf w id) :pos))))
+                                                          (= p (game:loc w id))))
                                         '(:troll :witch)))
-                          (dir (case (- p (getf (getf w :mage) :pos))
+                          (dir (case (- p (game:loc w :mage))
                                  (1 "d") (-1 "a") (-15 "w") (15 "s"))))
                      (cond (foe (aim-at v foe))
                            (dir (submit-cmd v dir))))))))))))))
@@ -1342,7 +1387,7 @@
       ((eql k #\n) (next-layout v))
       ((<= #xffbe ks #xffc1) (prepare-grimoire-slot v (1+ (- ks #xffbe))))
       ((and k (find k "12345678")) (prepare-incantation v (digit-char-p k)))
-      ((and k (find k "wasdt.blrg")) (submit-cmd v (string k)))
+      ((and k (find k "wasdt.blrig")) (submit-cmd v (string k)))
       ((<= #xff51 ks #xff54) (submit-cmd v (aref #("a" "w" "d" "s") (- ks #xff51))))
       (t (return-from win:app-handle-key (call-next-method)))))
   t)

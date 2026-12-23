@@ -1,16 +1,43 @@
+;;;; Turn resolution, opponent AI, Use-ID glyph progression, and Scroll of Identify.
 (in-package :cons.cellar)
 
 (defparameter *directions* '(("a" -1) ("d" 1) ("w" -15) ("s" 15)))
 
-(defun new-game (&optional (number 0))
-  "Start a deterministic room. Numbers 0 through 2 deal three different floors."
-  (destructuring-bind (name rows mage troll witch rune) (nth (mod number (length *rooms*)) *rooms*)
-    (list :name name :room number :map (apply #'concatenate 'string rows)
-          :mage (make-body mage 10) :troll (make-body troll 5) :witch (make-body witch 6)
-          :time 0 :mana 8 :rune rune :aim :troll :paper t :learned nil
-          :result :playing :chant nil :events nil :error nil)))
+(defun new-game (&optional (number 0) &key glyphs (id-scrolls 0) (spawn-drops-p nil))
+  "Start a deterministic ECS-backed room. Numbers 0 through 2 deal three floors.
+When SPAWN-DROPS-P is true (used in connected runs), spawns Glyph Stones and Scrolls of ID."
+  (let ((room-idx (mod number (length *rooms*))))
+    (destructuring-bind (name rows mage troll witch rune) (nth room-idx *rooms*)
+      (let* ((ew (ecs:make-world))
+             (w (list :name name :room number :map (apply #'concatenate 'string rows)
+                      :ecs ew
+                      :time 0 :mana 8 :rune rune :aim :troll :paper t :learned nil
+                      :glyphs (copy-tree glyphs) :id-scrolls id-scrolls
+                      :newly-identified nil
+                      :result :playing :chant nil :events nil :error nil)))
+        (spawn-actor ew :mage  #\@ "Mage"  mage  10 :player)
+        (spawn-actor ew :troll #\T "Troll" troll 5  :troll)
+        (spawn-actor ew :witch #\W "Witch" witch 6  :witch)
+        (spawn-floor-item w :rune rune :tag :rune :glyph #\* :label "rune")
+        (when spawn-drops-p
+          (dolist (drop (cdr (assoc room-idx *run-floor-drops*)))
+            (destructuring-bind (kind tile gidx) drop
+              (case kind
+                (:glyph-stone
+                 (let ((g (and (getf w :glyphs) (nth gidx (getf w :glyphs)))))
+                   (when (and g (not (getf g :discovered)))
+                     (spawn-floor-item w :glyph-stone tile
+                                       :payload (getf g :alias)
+                                       :glyph #\?
+                                       :label (fmt "glyph ~a" (getf g :alias))))))
+                (:id-scroll
+                 (spawn-floor-item w :id-scroll tile
+                                   :glyph #\!
+                                   :label "scroll of identify"))))))
+        w))))
 
 (defun playing (w) (eq (getf w :result) :playing))
+
 (defun witch-phase (w)
   (cond ((not (alive w :witch)) :dead)
         ((getf w :chant) :release)
@@ -25,7 +52,7 @@
   (unless (alive w :witch) (setf (getf w :chant) nil))
   (unless (alive w (getf w :aim)) (setf (getf w :aim) (next-enemy w)))
   (cond ((not (alive w :mage)) (setf (getf w :result) :lost))
-        ((and (not (getf w :rune)) (eql (tile w (loc w :mage)) #\>))
+        ((and (not (rune-pos w)) (eql (tile w (loc w :mage)) #\>))
          (setf (getf w :result) :won))))
 
 (defun next-step (w start goal)
@@ -73,6 +100,47 @@
 
 (defun regain (w amount) (setf (getf w :mana) (min 8 (+ amount (getf w :mana)))))
 
+(defun record-glyph-uses (w aliases)
+  "Advance Use-ID insight for each unidentified glyph ALIAS used in a real cast."
+  (dolist (alias aliases)
+    (let ((g (glyph-entry (getf w :glyphs) alias)))
+      (when (and g (getf g :discovered) (not (getf g :identified)))
+        (incf (getf g :uses))
+        (let ((kw (getf g :keyword)))
+          (setf (getf g :notes)
+                (cond ((equal kw "soak")   "Drenched target / pooled water")
+                      ((equal kw "pull")   "Yanked target closer")
+                      ((equal kw "siphon") "Drained life & mended caster")
+                      (t "Observed arcane effect")))
+          (if (>= (getf g :uses) (getf g :needed))
+              (progn
+                (setf (getf g :identified) t)
+                (push (cons alias kw) (getf w :newly-identified))
+                (note w :gold (list (loc w :mage))
+                      (fmt "Insight! Glyph ~a is ~a! Updated in Grimoire." alias kw)))
+              (note w :form nil
+                    (fmt "Studied ~a (~d/~d): ~a."
+                         alias (getf g :uses) (getf g :needed) (getf g :notes)))))))))
+
+(defun identify-glyph-cmd (w &optional alias)
+  "Consume 1 Scroll of Identify to immediately decode an unidentified glyph."
+  (unless (plusp (or (getf w :id-scrolls) 0))
+    (refuse "No Scroll of Identify in pack."))
+  (let ((g (if (and alias (plusp (length alias)))
+               (find-if (lambda (x) (and (getf x :discovered) (not (getf x :identified))
+                                         (equal (getf x :alias) alias)))
+                        (getf w :glyphs))
+               (first (unidentified-glyphs (getf w :glyphs))))))
+    (unless g
+      (refuse "No unidentified glyph to decode."))
+    (decf (getf w :id-scrolls))
+    (setf (getf g :identified) t
+          (getf g :uses) (getf g :needed)
+          (getf g :notes) (getf g :summary))
+    (push (cons (getf g :alias) (getf g :keyword)) (getf w :newly-identified))
+    (note w :gold (list (loc w :mage))
+          (fmt "Scroll of Identify reveals: ~a is ~a!" (getf g :alias) (getf g :keyword)))))
+
 (defun walk (w step)
   (let* ((from (loc w :mage)) (to (+ from step)) (foe (occupant w to)))
     (when (wall w to) (refuse "Stone wall. No time passed."))
@@ -82,7 +150,7 @@
           (t
            (move-body w :mage to)
            (note w :walk (list from to)
-                 (if (and (eql (tile w to) #\>) (getf w :rune))
+                 (if (and (eql (tile w to) #\>) (rune-pos w))
                      "The stairs need the golden rune."
                      (fmt "You step to ~a~a." (spot to) (if (water w to) " in water" ""))))))
     (regain w 1)))
@@ -100,6 +168,9 @@
        (unless (getf w :chant) (refuse "Wait for an unfinished chant to rewrite."))
        (setf (getf w :chant) (rewrite-chant (getf w :chant)))
        (note w :gold nil "You replace target with self in her chant."))
+      ((equal cmd "i") (identify-glyph-cmd w))
+      ((and (> (length cmd) 2) (equal (subseq cmd 0 2) "i "))
+       (identify-glyph-cmd w (string-trim '(#\Space) (subseq cmd 2))))
       (t (refuse "Move with WASD or try (push target).")))))
 
 (defun prepare-action (w cmd)
@@ -107,7 +178,9 @@
     (when (and burn (not (getf w :paper))) (refuse "The paper is gone."))
     (when (and burn (eq (getf w :aim) :mage)) (refuse "There is no enemy left to shove."))
     (when (or burn (and (plusp (length cmd)) (eql #\( (char cmd 0))))
-      (let ((plan (if burn (plan-spell *scroll* t) (plan-spell cmd (getf w :learned)))))
+      (let ((plan (if burn
+                      (plan-spell *scroll* t)
+                      (plan-spell cmd (getf w :learned) (getf w :glyphs)))))
         (when (getf plan :error) (throw 'invalid plan))
         (when (and (eq (getf w :aim) :mage)
                    (not (equal (getf plan :tree) (rewrite-chant (getf plan :tree)))))
@@ -128,8 +201,9 @@
       (let ((last (= (1+ i) beats)))
         (cond ((null tree) (mundane w cmd))
               (last
-               (let ((paid (release-spell w tree :mage aim)))
-                 (unless (equal cmd "b") (decf (getf w :mana) paid))))
+               (multiple-value-bind (paid used-aliases) (release-spell w tree :mage aim)
+                 (unless (equal cmd "b") (decf (getf w :mana) paid))
+                 (when used-aliases (record-glyph-uses w used-aliases))))
               (t (note w :form nil (fmt "You chant, beat ~d of ~d." (1+ i) beats))))
         (finish-check w)
         (when (playing w)
@@ -138,8 +212,8 @@
           (finish-check w))
         (when (playing w) (troll-turn w) (finish-check w))
         (dolist (who *bodies*)
-          (let ((body (getf w who)))
-            (when (plusp (getf body :damp)) (decf (getf body :damp)))))
+          (let ((d (damp-of w who)))
+            (when (plusp d) (set-damp w who (1- d)))))
         (incf (getf w :time))
         (unless (playing w) (return)))))
   (setf (getf w :events) (nreverse (getf w :events)))
@@ -149,7 +223,7 @@
   "Walk through a cleared room, paying for each step. Stop on the rune or stairs."
   (when (or (alive w :witch) (alive w :troll))
     (refuse "The room is still dangerous. Take one step at a time."))
-  (let* ((goal (or (getf w :rune) (position #\> (getf w :map))))
+  (let* ((goal (or (rune-pos w) (position #\> (getf w :map))))
          (start (loc w :mage))
          (before (getf w :time)))
     (loop while (and (playing w) (/= (loc w :mage) goal)) do
@@ -167,7 +241,7 @@
 
 (defun act (original command)
   "Return a new state without touching ORIGINAL. Discard it for an exact preview.
-Commands are wasd, . wait, t aim, l learn, b burn, r rewrite, g walk safely, or a spell.
+Commands are wasd, . wait, t aim, l learn, b burn, r rewrite, i identify, g walk safely, or a spell.
 Invalid input reports :ERROR without consuming a turn."
   (let* ((w (copy-tree original))
          (result
@@ -175,13 +249,15 @@ Invalid input reports :ERROR without consuming a turn."
              (unless (and (stringp command) (<= (length command) 640))
                (refuse "Enter up to 640 characters."))
              (unless (playing w) (refuse "This run is over. Deal another room."))
-             (setf (getf w :error) nil (getf w :events) nil)
+             (setf (getf w :error) nil (getf w :events) nil (getf w :newly-identified) nil)
              (let ((cmd (string-downcase (string-trim '(#\Space #\Tab #\Newline #\Return) command))))
                (cond ((equal cmd "t") (setf (getf w :aim) (next-enemy w)) w)
                      ((equal cmd "g") (walk-to-goal w))
                      (t (advance w cmd)))))))
     (if (getf result :error)
         (let ((unchanged (copy-list original)))
-          (setf (getf unchanged :error) (getf result :error) (getf unchanged :events) nil)
+          (setf (getf unchanged :error) (getf result :error)
+                (getf unchanged :events) nil
+                (getf unchanged :newly-identified) nil)
           unchanged)
         result)))

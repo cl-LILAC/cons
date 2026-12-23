@@ -3,8 +3,13 @@
   :description "CONS, a turn-based Lisp dungeon"
   :depends-on ("cons/core"))
 
+(asdf:defsystem "cons/ecs"
+  :description "Zero-dependency, world-scoped, pure-data Entity Component System"
+  :components ((:file "src/ecs")))
+
 (asdf:defsystem "cons/core"
   :description "Portable rules, spell interpreter and observations"
+  :depends-on ("cons/ecs")
   :serial t
   :components ((:file "src/spells") (:file "src/world") (:file "src/turns") (:file "src/view")))
 

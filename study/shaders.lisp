@@ -95,6 +95,8 @@
     (when (= glyph 61.0) (setf colour (vec3 255.0 146.0 72.0))) ; =
     (when (= glyph 62.0) (setf colour (vec3 183.0 212.0 255.0))) ; >
     (when (= glyph 42.0) (setf colour (vec3 255.0 207.0 67.0))) ; *
+    (when (= glyph 63.0) (setf colour (vec3 210.0 173.0 255.0))) ; ? glyph stone
+    (when (= glyph 33.0) (setf colour (vec3 130.0 238.0 250.0))) ; ! scroll of identify
     (when (= glyph 64.0) (setf colour (vec3 255.0 253.0 223.0))) ; @
     (when (= glyph 84.0) (setf colour (vec3 165.0 239.0 110.0))) ; T
     (when (= glyph 87.0) (setf colour (vec3 255.0 125.0 194.0))) ; W
@@ -262,8 +264,12 @@
                  (star (cons-trim (min (.x d) (.y d)) 0.004)))
             (setf base (+ base (* ink pulse star (- 1.0 (smoothstep 0.28 0.5 (length q))))))
             (setf ink (+ ink (* pulse (vec3 0.0 0.13 0.17))))))
+        (when (and (or (= glyph 63.0) (= glyph 33.0)) (> u-strength 0.0))
+          (let ((pulse (+ 0.78 (* 0.22 (cos (* 2.6 u-time))))))
+            (setf ink (* ink pulse))))
         ;; Keep the counters of @ and W clear during a discharge.
-        (when (and (> u-power 0.0) (or (= glyph 64.0) (= glyph 87.0) (= glyph 84.0) (= glyph 42.0)))
+        (when (and (> u-power 0.0) (or (= glyph 64.0) (= glyph 87.0) (= glyph 84.0)
+                                       (= glyph 42.0) (= glyph 63.0) (= glyph 33.0)))
           (let ((clear (- 1.0 (smoothstep 0.32 0.49 (max (.x d) (.y d))))))
             (setf base (* base (- 1.0 (* u-power 0.807 clear))))))
         (setf base (+ base (* gain glow ink (.g letter) u-strength)))

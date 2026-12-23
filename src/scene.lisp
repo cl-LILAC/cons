@@ -50,14 +50,15 @@ R = edge flags (left/right/up/down), G = wave distance + 1, including the origin
 The first 15x9 page holds ASCII floor, ASCII glyph, flags, unused. Pages two and
 three contain separate traces for the mage and witch. FOCUS selects a cause
 by first-event id, or zero for the entire exchange."
-  (let ((data (make-array 1620 :initial-element 0)) (first nil) (both nil))
+  (let ((data (make-array 1620 :initial-element 0)) (first nil) (both nil)
+        (rp (rune-pos w)))
     (dotimes (p 135)
       (let ((i (* p 4)) (id (occupant w p)))
         (setf (aref data i) (char-code (tile w p))
               (aref data (+ i 1)) (char-code (cell-character w p id))
               (aref data (+ i 2)) (+ (if (and id (eq id (getf w :aim)) (not (eq id :mage))) 1 0)
                                      (if (and id (wet w id)) 2 0)
-                                     (if (eql p (getf w :rune)) 4 0)
+                                     (if (eql p rp) 4 0)
                                      (if (and (eq id :witch) (getf w :chant)) 8 0)))))
     (dolist (e (getf w :events))
       (when (and (fifth e) (or (zerop focus) (eql focus (car (fifth e)))))
@@ -68,5 +69,5 @@ by first-event id, or zero for the entire exchange."
     (list (coerce data 'list)
           (if (alive w :mage) (loc w :mage) -1)
           (if (alive w :witch) (loc w :witch) -1)
-          (or (getf w :rune) -1)
+          (or rp -1)
           (cond ((not both) 0) ((eq first :mage) 1) (t -1)))))

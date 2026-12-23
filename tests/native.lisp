@@ -166,14 +166,33 @@
       (assert (eq :won (sess:session-result (run-now v))))
       (shot "-won")
 
-      ;; 6. Retry resets cleanly, single-room mode works, close releases GPU
+      ;; 6. Glyph Stone pickup -> Veiled Preview -> Scroll of Identify [I] -> Grimoire check!
       (key #\x)
       (assert (= 0 (sess:session-floor (run-now v))))
       (assert (every #'null (sess:grimoire-slots (run-now v))))
       (assert (equal initial (room-now v)))
+      ;; Walk wd -> pick up Glyph Stone at D4; test veiled preview; walk sss -> Scroll of ID at C7; press i!
+      (keys "wd")
+      (let* ((unid (first (game:unidentified-glyphs (getf (room-now v) :glyphs))))
+             (alias (getf unid :alias))
+             (kw (getf unid :keyword)))
+        (assert unid)
+        (load-workbench-source v (format nil "(~a target)" alias) "Unknown")
+        ;; Space preview is veiled for unidentified glyph!
+        (key #\Space)
+        (assert (null (future-run v)))
+        (assert (search "Preview veiled" (or (last-err v) "")))
+        (key #\Space 0)
+        (shot "-glyph-veiled")
+        ;; Pick up Scroll of Identify at C7 (sss) and press i to decode immediately!
+        (keys "sssi")
+        (assert (null (game:unidentified-glyphs (getf (room-now v) :glyphs))))
+        (assert (equal (format nil "(~a target)" kw) (spell-src v)))
+        (shot "-glyph-identified"))
+      (key #\x)
       (key #\m)
       (assert (eq :single (sess:session-mode (run-now v))))
       (invoke-command 'close-window (win:window-entry window))
       (pump s 8)
       (assert (not (or (win:native-window-live-p window) (lantern v) (print-canvas v))))
-      (format t "~&Native CONS passed all-ASCII UI, strip toggle, Grimoire structural/text, Space-peek, 3-floor run, 0 B idle, and close.~%"))))
+      (format t "~&Native CONS passed ECS, all-ASCII UI, Glyphs + Veiled Preview + Scroll of ID, Grimoire, 3-floor run, 0 B idle, and close.~%"))))
