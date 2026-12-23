@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+export XDG_RUNTIME_DIR="$(mktemp -d "$PWD/build/wl.XXXXXX")"
+export WLR_RENDERER=pixman GENERIX_NO_XWAYLAND=1
+trap 'rmdir "$XDG_RUNTIME_DIR" 2>/dev/null || true' EXIT
+unset DISPLAY WAYLAND_DISPLAY
+tools/isolated sbcl --noinform --no-sysinit --no-userinit --script tests/wayland.lisp

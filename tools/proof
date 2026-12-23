@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+if [ ! -f build/glyphs.rgba ] || [ tools/glyphs.c -nt build/glyphs.rgba ]; then tools/glyphs; fi
+if ! tools/isolated sbcl --noinform --no-userinit --no-sysinit --script study/proof.lisp >build/proof.log 2>&1; then
+  head -20 build/proof.log | cut -c1-190
+  exit 1
+fi
+head -1 build/proof.log
+for i in cellar copper crossing arcs plain reverse witch mage; do
+    ffmpeg -v error -threads 1 -f rawvideo -video_size 960x576 -pixel_format rgba -i "build/$i.rgba" -threads 1 -frames:v 1 -y "build/$i.png"
+done
+for i in stone0 stone1 stone2; do
+    ffmpeg -v error -threads 1 -f rawvideo -video_size 960x576 -pixel_format rgba -i "build/$i.rgba" -threads 1 -frames:v 1 -vcodec libwebp -quality 93 -y "build/$i.webp"
+done

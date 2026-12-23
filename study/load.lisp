@@ -1,0 +1,6 @@
+(require :asdf)
+(defun load-study-dependency (variable file)
+  (asdf:load-asd (truename (merge-pathnames file (uiop:ensure-directory-pathname (uiop:getenv variable))))))
+(load-study-dependency "GLISP_DIR" "glisp.asd")
+(asdf:load-system "glisp/egl")
+(format t "~&GLisp: ~a via ~a~%" (glisp.egl:egl-renderer-info) (uiop:getenv "GLISP_EGL_LIB"))

@@ -4,12 +4,15 @@ import json
 import os
 from pathlib import Path
 import socket
+import sys
 import subprocess
 import tempfile
 import time
 
 root = Path(__file__).resolve().parents[1]
-out = root / 'build'
+gpu = '--gpu' in sys.argv
+out = root / 'build' / ('webgl' if gpu else 'fallback')
+out.mkdir(parents=True,exist_ok=True)
 game = (root / 'previews/index.html').as_uri()
 
 
@@ -81,14 +84,73 @@ def play(port):
     resize(1320, 960)
     command('Navigate', url=game)
     assert js('document.querySelector("#quick").childElementCount') == 6
+    for _ in range(90):
+        if js('document.getElementById("board").dataset.backend || ""'):
+            break
+        time.sleep(.05)
+    backend=js('document.getElementById("board").dataset.backend')
+    assert backend == ('webgl2' if gpu else 'canvas'), backend
+    print('Using',backend)
     initial = status()
     assert initial[:3] == ['00', '10', '8']
     snap('desk')
+    js('document.querySelector("#inside").click()')
+    assert js('document.querySelector("#notes").open && document.querySelector("#studio").open')
+    sources = js('Array.from(document.querySelectorAll("#studio a[download]"),a=>[a.download,a.href.split(",")[1]])')
+    paths = ['study/shaders.lisp', 'src/scene.lisp', 'study/renderer.lisp']
+    assert [name for name, _ in sources] == [Path(path).name for path in paths]
+    for path, (_, data) in zip(paths, sources):
+        assert base64.b64decode(data) == (root / path).read_bytes()
+    if (root / 'build/native-preview.png').exists():
+        for _ in range(50):
+            if js('document.querySelector("#studio img")?.naturalWidth === 1256'):
+                break
+            time.sleep(.05)
+        else:
+            raise AssertionError('Native Generix capture missing')
+    snap('study')
+    keys('\ue00c')
+    assert not js('document.querySelector("#notes").open')
+    assert status() == initial
+    if gpu:
+        # Read while the draw call is current, without preserving the framebuffer.
+        # Compare the final sRGB bytes against the offscreen EGL proof.
+        image = js("""(()=>{document.querySelector('[data-mode=still]').click();
+            const canvas=document.querySelector('#board canvas'),gl=canvas.getContext('webgl2');
+            const data=new Uint8Array(960*576*4);gl.readPixels(0,0,960,576,gl.RGBA,gl.UNSIGNED_BYTE,data);
+            let raw='';for(let i=575;i>=0;i--)raw+=String.fromCharCode(...data.subarray(i*3840,(i+1)*3840));
+            return btoa(raw);})()""")
+        pixels=base64.b64decode(image)
+        proof=(root/'build/cellar.rgba').read_bytes()
+        assert len(pixels)==len(proof)==960*576*4
+        mean=sum(abs(a-b) for a,b in zip(pixels,proof))/len(proof)
+        print(f'Native vs WebGL mean absolute channel error {mean:.4f}/255')
+        assert mean < 1.5
+    click('[data-mode=plain]')
+    assert js('document.getElementById("board").dataset.mode') == "plain"
+    snap('unlit')
+    keys('f')
+    assert js('document.getElementById("board").dataset.mode') == ("live" if gpu else "still")
+    assert status()==initial
     keys(' ', ['keyDown'])
     assert status()[:3] == ['02','8','4']
     snap('preview')
+    assert js('document.querySelectorAll("#forms button").length')==4
+    keys(']]')
+    assert js('document.querySelector("#forms [aria-pressed=true]").className')=='mage'
+    assert js('document.querySelector("#report").textContent.includes("15 tiles")')
+    assert js('Array.from(document.querySelectorAll("#ink .traced"),s=>s.textContent).join("")')=="(spark target)"
+    snap('mine')
+    click('#forms button:nth-child(4)')
+    assert js('document.querySelector("#forms [aria-pressed=true]").className')=='witch'
+    assert js('document.querySelector("#report").textContent.includes("B5")')
+    assert js('!document.querySelector("#ink .traced")')
+    snap('hers')
+    click('#all')
+    assert js('document.querySelector("#all").getAttribute("aria-pressed")')=='true'
     keys(' ', ['keyUp'])
     assert status() == initial
+    assert js('document.getElementById("traces").hidden')
     click('#reverse')
     click('#preview')
     assert js('document.querySelector("#troll i").textContent') == '3 hp'
@@ -132,6 +194,8 @@ def play(port):
     keys('t6\ue007')
     assert 'Rune in hand' in status()[3]
     snap('blink')
+    click('#forms button:last-child')
+    assert js('Array.from(document.querySelectorAll("#ink .traced"),s=>s.textContent).join("")')=="(blink p)"
     keys('bwrdddrwwddd')
     assert status() == ['15','5','8','Escaped with the rune'], status()
     assert js('document.querySelector("#troll i").textContent') == '5 hp'
@@ -150,6 +214,7 @@ def play(port):
     command('Navigate',url=wrapper.as_uri())
     time.sleep(.6)
     snap('phone')
+    assert js('document.querySelectorAll("iframe").length')==3
     command('DeleteSession')
     client.close()
     print('Firefox passed preview, exchange, editing, both scroll choices, all three exits, loss and retry.')
@@ -160,9 +225,10 @@ with tempfile.TemporaryDirectory(dir=out) as profile:
         port_socket.bind(('127.0.0.1', 0))
         port = port_socket.getsockname()[1]
     Path(profile, 'user.js').write_text(f'user_pref("marionette.port", {port});\n'
-        'user_pref("browser.shell.checkDefaultBrowser", false);\n')
+        'user_pref("browser.shell.checkDefaultBrowser", false);\n'+
+        ('' if gpu else 'user_pref("webgl.disabled", true);\n'))
     with (out / 'firefox.log').open('w') as log:
-        proc = subprocess.Popen(['firefox','--no-remote','--headless','--profile',profile,
+        proc = subprocess.Popen(['firefox','--no-remote',*(() if gpu else ('--headless',)),'--profile',profile,
             '--marionette','about:blank'],stdout=log,stderr=subprocess.STDOUT,
             env={**os.environ,'MOZ_HEADLESS_WIDTH':'1440','MOZ_HEADLESS_HEIGHT':'1040'})
         try:

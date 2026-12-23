@@ -1,10 +1,47 @@
-# CONS · The flooded cellar
+# CONS · A light in the cellar
 
 A one-room roguelike in Common Lisp. Steal the golden λ and leave by the stairs. Both enemies can survive. Time passes only when you act.
 
-[Play in a browser](https://cachyos-chungus2.tail1bffd0.ts.net:8712/artifacts/generix--cons-cellar) or [open the private Switchyard preview](https://cachyos-chungus2.tail1bffd0.ts.net:8712/#artifacts/generix--cons-cellar).
+[Play the GLisp study](https://cachyos-chungus2.tail1bffd0.ts.net:8712/artifacts/generix--cons-glisp) · [Switchyard preview](https://cachyos-chungus2.tail1bffd0.ts.net:8712/#artifacts/generix--cons-glisp) · [Original sprite study](https://cachyos-chungus2.tail1bffd0.ts.net:8712/artifacts/generix--cons-cellar) · [Design direction](ARCHITECTURE.md)
 
-## First run
+## Try the opening exchange
+
+Start with **Undertow** ready. Hold **Space** or click **Preview**. Press **]** twice or select the cyan `@ (spark target)`. The troll was pushed from F5 into the water at G5. Follow the current across fifteen connected tiles to the witch. Now select the rose `W (spark target)`. The witch spoke the same words and hit a single dry tile. Release Space or click **Return**. Try **4** for Backwash, or swap the two forms in the editor. The same words now leave a very different room.
+
+| Mark | Meaning |
+|---|---|
+| `@`, `T`, `W` | You, troll, witch |
+| `#`, `.`, `~`, `=` | Wall, floor, water, copper |
+| `λ`, `>` | The golden rune and the stairs |
+| Amber corners, blue underline | Aimed body, wet body |
+| Cyan or rose trace | Your spell or the witch’s |
+| Ring, diamond, arrow | Spark origin, hit, shove |
+
+**F** cycles Live, Still and Plain. **[** and **]** step between effects. In Generix, right-click a tile to inspect the last exchange. In the browser, point at a hit or tap a trace to isolate the expression. Spell editing, aim and movement all use the same underlying rules across the three layouts.
+
+## Native Generix study
+
+In a prepared checkout on a Wayland desktop, launch the isolated window from this directory.
+
+```sh
+./study-game
+```
+
+This runs SBCL with a private home and runtime directory inside `build/`. Closing the game ends the nested desktop. Nothing is installed. Use **E** to edit, **Esc** to leave the editor and **Enter** to cast. **7** and **8** select the two repeated spells once learned. The browser column below also covers the native keys for movement, targeting, spell selection, scrolls, rewriting, waiting, walking, retrying and choosing another layout.
+
+For a fresh checkout on a Generix development machine, run `tools/prepare-study` first. It copies the pinned GLisp, Generix and cl-side2 revisions from local Git objects into `build/deps/`, builds GLisp’s EGL shim, reuses the workstation’s Generix font and wlroots shims, and rasterizes the monospace glyphs. Set `CONS_SOURCES` to the directory containing those repositories if they are outside `~/Repos/cl-lilac`. The study uses the batched render graph in GLisp `c01d4e0`. That revision must be available locally.
+
+The graphical study needs SBCL, a C compiler, Make, EGL and GLES 3, FreeType, fontconfig and FFmpeg with WebP support. The glyphs use Generix CADR Mono, with DejaVu Sans Mono as a substitute. The terminal needs only SBCL.
+
+```sh
+~/.local/bin/agent-heavy ./tools/prepare-study
+~/.local/bin/agent-heavy ./study-game --smoke
+~/.local/bin/agent-heavy ./study-game --benchmark
+```
+
+The smoke test uses an isolated headless compositor, drives both the native widgets and keyboard, checks idle allocation and captures real windows under `build/native*.png`. The benchmark samples 180 frames after 30 warmups for each of two scenes. It includes synchronous BGRA readback, excluding the compositor and UI. The interactive renderer caps presentation at 30 Hz.
+
+## Terminal and browser controls
 
 On a machine with SBCL, run the following from this directory. No Lisp packages, live desktop, network or build step are needed.
 
@@ -67,16 +104,27 @@ For the first playtest, notice what made you change an expression, whether an en
 (cons.cellar:plan-spell "(twice (push target))" t)
 ```
 
-`act` returns a new state and leaves the argument alone. The clients preview by discarding the result. Commands, costs, outcomes and enemy turns live in `src/`. The spell reader accepts lists and names, checks both arms of conditionals and bounds input length, nesting, nodes, words and effect costs. It never passes a player spell to the host reader or evaluator. Personal definitions, true names, a campaign, networking and desktop integration remain open.
+`act` returns a new state and leaves the argument alone. The clients preview by discarding the result. Commands, costs, outcomes and enemy turns live in `src/`. The spell reader accepts lists and names, checks both arms of conditionals and bounds input length, nesting, nodes, words and effect costs. It never passes a player spell to the host reader or evaluator. Personal definitions, true names, a campaign, networking and packaging for the installed desktop remain open.
+
+## Where to look
+
+The small ASDF systems in `cons.asd` load the portable rules, scene projection, EGL renderer and native client independently. `cons/core` has no graphics dependency. The terminal still loads the rules directly.
+
+Each event starts with the original four fields, followed by an optional cause. `(id caster path form)` records the event index of this invocation, the speaker, the path in the released expression, and the resolved subform. Path indices include the operator at index zero. Two visits to the same form through `twice` have separate IDs. A changed target is visible in the released form.
+
+`src/scene.lisp` turns these facts into three 15 × 9 texture pages. One carries the terrain, glyphs and markers. Two carry the speakers’ traces. The map never re-evaluates a spell to decide where to draw lightning. `study/shaders.lisp` paints the light at 240 × 144 and the letters at 960 × 576. The screen clock changes illumination and ripple positions. It cannot advance a turn.
 
 ## Verification and optional web build
 
 ```sh
 ./check
-./check --web
-python3 tests/play.py
+~/.local/bin/agent-heavy ./check --web
+~/.local/bin/agent-heavy python3 tests/play.py
+~/.local/bin/agent-heavy tests/wayland
 ```
 
-The first command uses only SBCL. The second also uses curl, tar, sha256sum, Python 3 and Node to build a single offline `previews/index.html`. It downloads a pinned JSCL source archive on first use, verifies its digest, compiles the same Lisp and compares deterministic replays across runtimes with dynamic JavaScript compilation disabled. The optional third command exercises the finished page using an isolated headless Firefox and saves captures in `build/`. On the shared Generix machines use the workspace memory guard for the web build and Firefox checks.
+The first command uses only SBCL. After study preparation, the web build uses curl, tar, sha256sum, Python 3 and Node. It fetches a pinned JSCL source archive on first use, verifies its digest and compiles the same rules and projection. It compares every replay state and every byte of each scene, including individual spell traces, across runtimes. Dynamic JavaScript compilation stays disabled.
+
+The build writes a single offline `previews/index.html` with the actual GLisp shader output. Run the native smoke test before packing to include a desktop screenshot in **Field notes → Inside Generix**. The last two commands run Firefox in disposable profiles. The first forces the 2D fallback with still rooms rendered by the native shaders. The second uses a private Wayland session. It opens and closes the native launcher, then exercises WebGL 2 and compares the lit framebuffer to the EGL proof.
 
 The browser edition includes the [JSCL runtime](https://github.com/jscl-project/jscl/tree/228857f4552a404a203407778dee1308efa84314). Its license and matching source archive are embedded under **Field notes → About the build**. The SBCL game has no dependency on JSCL.

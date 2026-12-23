@@ -57,7 +57,7 @@ main.wrap{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:26px;margin
 .field{position:relative;border:1px solid #908063;box-shadow:0 8px 36px #07050b59,inset 0 0 0 3px #201e22;background:#11111c;padding:5px;isolation:isolate}
 .field:before,.field:after{content:"";position:absolute;inset:-2px;z-index:1;pointer-events:none;--t:linear-gradient(var(--gold) 0 0);background:var(--t) top left,var(--t) top right,var(--t) bottom left,var(--t) bottom right;background-size:16px 3px;background-repeat:no-repeat}
 .field:after{background-size:3px 16px}
-canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+canvas{display:block}
 #board{width:100%;aspect-ratio:15/9;touch-action:manipulation}
 #vision{position:absolute;top:10px;left:50%;transform:translateX(-50%);color:#c6f7ff;background:#142330df;border:1px solid #7eb7cc;padding:4px 14px;border-radius:3px}
 .field.preview{outline:2px solid var(--blue)}
@@ -198,3 +198,77 @@ summary{cursor:pointer}a{color:var(--gold)}
 
 #go{padding:4px 10px;min-height:28px;font-size:13px;color:var(--gold);background:#403329;border-color:#967348}
 @media(max-width:560px){#go{margin-left:auto}#go kbd{display:none}}
+
+/* Let the map, the ink and the witness describe the same exchange. */
+canvas{image-rendering:auto}
+#board{overflow:hidden;position:relative;cursor:crosshair}
+#board canvas{width:100%;height:100%}
+.modes,.traces,#forms{display:flex;align-items:center}
+.modes{border:1px solid #353a4d;border-radius:5px;background:#111520;padding:2px;gap:2px;margin-right:6px}
+.modes button{border:1px solid transparent;font-size:13px;min-height:28px;padding:4px 12px;color:var(--dim);border-radius:3px}
+.modes button[aria-pressed=true]{color:#f9dc9c;background:#302b2b;border-color:#71604b}
+.traces{margin:9px 0 0;gap:6px}
+.traces button{white-space:nowrap;min-height:30px;border-radius:4px;color:#b7bdcb;background:#151a28;border-color:#393f52;font:12px var(--mono);padding:5px 8px;gap:6px}
+.traces button b{font-size:14px}
+.traces button.mage{color:#90dfe9}
+.traces button.witch{color:#f9aace}
+.traces button[aria-pressed=true]{background:#242c3e;border-color:currentColor;color:var(--paper)}
+.traces button.mage[aria-pressed=true]{background:#19303c;color:#99fbff}
+.traces button.witch[aria-pressed=true]{background:#3c2238;color:#ffbcdf}
+#forms{flex-wrap:wrap;gap:6px}
+#ink span.traced{background:#32687d77;color:#d2fbff}
+#report{overflow-wrap:anywhere}
+#report .mage,#entries .mage{color:#90dfe9}
+#report .witch,#entries .witch{color:#f9aace}
+#vision{top:8px;pointer-events:none;font-size:11px;letter-spacing:.13em}
+@media(max-width:1070px){
+  .modes button{padding:4px 7px}
+  .traces button{padding:5px 6px;font-size:11px}
+}
+@media(max-width:900px){
+  .modes{margin-right:4px}
+  .traces{margin-top:5px}
+}
+@media(max-width:750px){
+  .top{flex-wrap:wrap;gap:4px 9px;padding:7px 0}
+  .modes{position:absolute;top:61px;right:0;z-index:1;margin:0}
+  .top{position:relative}
+  .hud{padding-right:154px;gap:12px}
+  .hud .label{display:none}
+  .modes button{padding:2px 8px;width:auto;font-size:12px;min-height:22px}
+  .time svg{display:none}
+}
+@media(max-width:620px){
+  .modes{position:static;padding:0;gap:0;border-color:transparent;background:none}
+  .modes button{padding:3px 5px;font-size:12px;min-height:30px}
+  .hud{padding-right:0}
+  .traces,#forms{gap:4px}
+  .traces button{min-height:30px;gap:4px}
+  .traces button b{font-size:12px}
+  .traces button .arg{display:none}
+  #vision{font-size:9px;padding:1px 8px;top:5px}
+}
+@media(max-width:545px){
+  .top{flex-wrap:nowrap;gap:4px;min-height:46px;padding:4px 0}
+  .modes{position:absolute;top:52px;right:0}
+  .modes button{font-size:11px;min-height:25px;padding:3px 6px}
+  .time{margin-left:0}.hud{gap:10px}
+  .time svg{display:none}
+  #health,#mana{gap:1px}
+  #health i{width:8px;height:9px}#mana i{width:7px;height:10px}
+  .hud>div{gap:4px}
+  .traces button{padding:3px 5px}
+}
+@media(max-width:385px){
+  #mana,#health{display:none}
+  .hud .label{display:inline;font-size:9px}
+  .hud{gap:12px}
+  .brand svg{display:none}
+  .room select{font-size:13px}
+  .room{padding-left:5px}
+}
+
+#studio img{display:block;width:100%;height:auto;margin:10px 0;border-radius:3px}
+#studio p a{white-space:nowrap}
+#inside{font-family:var(--mono);font-size:12px}
+@media(max-width:900px){#inside{display:none}}

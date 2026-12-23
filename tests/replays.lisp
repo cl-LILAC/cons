@@ -1,5 +1,6 @@
 ;; Write line-oriented reference results for tests/browser.cjs.
 (load "cellar.lisp")
+(load "src/scene.lisp")
 (in-package :cons.cellar)
 
 (defun snapshot (w)
@@ -11,13 +12,22 @@
           (or (getf w :error) "-")
           (mapcar #'fourth (getf w :events)))))
 
+(defvar *packets*)
 (defun emit (stream command w)
+  ;; Compare the whole texture, individual selections and light positions,
+  ;; including casts with repeated or rewritten subexpressions.
+  (dolist (id (cons 0 (mapcar #'first (causes w))))
+    (destructuring-bind (pixels mage witch rune lead) (scene w id)
+      (dolist (n (list id mage witch rune lead)) (write-byte (1+ n) *packets*))
+      (write-sequence (coerce pixels '(simple-array (unsigned-byte 8) (*))) *packets*)))
   (destructuring-bind (time mana rune aim result paper learned goal witch troll chant bodies err events)
       (snapshot w)
     (format stream "~a|~d|~d|~a|~(~a~)|~(~a~)|~d|~d|~a|~a|~a|~a|~{~a,~}|~a|~{~a~^ / ~}~%"
             command time mana rune aim result paper learned goal witch troll chant bodies err events)))
 
-(with-open-file (out "build/replays.txt" :direction :output :if-exists :supersede)
+(with-open-file (*packets* "build/scenes.bin" :direction :output :if-exists :supersede
+                            :element-type '(unsigned-byte 8))
+ (with-open-file (out "build/replays.txt" :direction :output :if-exists :supersede)
   (let* ((source (mapcar #'second (incantations t)))
          (cmds (append '("t" "a" "w" "s" "d" "." "l" "b" "r" "d" "w") source
                        '("(twice (if (wet? target) (spark target) (push target)))"
@@ -45,4 +55,4 @@
       (replay 1 (commands "3ldd8ddw2ddddddwwddd"))
       (replay 2 (commands "t6ddrddwdddwwddd"))
       (dotimes (n 75)
-        (replay (mod n 3) (loop repeat 24 collect (random-cmd)))))))
+        (replay (mod n 3) (loop repeat 24 collect (random-cmd))))))))

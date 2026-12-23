@@ -1,0 +1,36 @@
+#!/bin/bash
+# Build only in this checkout. These are read-only sources for the study.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sources=${CONS_SOURCES:-$HOME/Repos/cl-lilac}
+mkdir -p build/deps
+snapshot() {
+    local name=$1 commit=$2 path="build/deps/$1" tmp
+    if [[ -e $path ]]; then
+        if [[ -e $path/.git && $(git -C "$path" rev-parse HEAD) == "$commit" ]] ||
+           [[ -f $path/.cons-revision && $(cat "$path/.cons-revision") == "$commit" ]]; then
+            return
+        fi
+        echo "$path already exists with a different revision. Its contents were left intact." >&2
+        exit 1
+    fi
+    if ! git -C "$sources/$name" cat-file -e "$commit^{commit}"; then
+        echo "Missing $name $commit under $sources. Set CONS_SOURCES to the local LILAC repositories." >&2
+        exit 1
+    fi
+    tmp=$(mktemp -d "$PWD/build/deps/$name.XXXXXX")
+    git -C "$sources/$name" archive "$commit" | tar -xf - -C "$tmp"
+    printf '%s\n' "$commit" >"$tmp/.cons-revision"
+    mv -T "$tmp" "$path"
+}
+snapshot glisp c01d4e0ac90aca611aef4dbb8aae1f4206f28d00
+snapshot generix c67eb49243643ef6fdd5bd0a1de3cb6000224595
+snapshot cl-side2 95c943ca3d02f0186866d17d46f6ad1162f420ed
+make -C build/deps/glisp -j1 egl
+mkdir -p build/deps/generix/build
+for lib in "$sources/generix/build"/lib{hal_wlroots,generix_font}.so; do
+    cp "$lib" build/
+    cp "$lib" build/deps/generix/build/
+done
+tools/glyphs
+echo "Prepared. Try ./study-game or ./study-game --smoke."

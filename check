@@ -7,7 +7,9 @@ if [ "${1:-}" = "--web" ]; then
     ./tools/cross
     sbcl --noinform --no-userinit --no-sysinit --script tests/replays.lisp
     node --disallow-code-generation-from-strings tests/browser.cjs
+    node --check web/light.js
     node --check web/art.js
     node --check web/ui.js
+    ./tools/proof
     python3 tools/pack.py
 fi

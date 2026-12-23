@@ -79,8 +79,12 @@
   (let ((p (loc w a)))
     (and (conducts w p) (member (loc w b) (component w p)))))
 
+;; Dynamically scoped to a primitive invocation. Consequences such as HIT,
+;; FALL and picking up a rune retain the same origin, even deep in helpers.
+(defvar *cause* nil)
+
 (defun note (w kind cells text &optional (stamp (getf w :time)))
-  (push (list stamp kind cells text) (getf w :events)))
+  (push (list stamp kind cells text *cause*) (getf w :events)))
 
 (defun move-body (w who dest)
   (let ((body (getf w who)) (from (loc w who)))
@@ -141,26 +145,29 @@ Return the cost of the effects actually invoked, even for a failed shove or blin
              (test (x env)
                (let ((a (ref (second x) env)))
                  (if (equal (car x) "wet?") (wet w a) (linked w a (ref (third x) env)))))
-             (run (x env)
+             (run (x env path)
                (let ((op (first x)) (a (second x)))
                  (cond
-                   ((equal op "do") (dolist (e (cdr x)) (run e env)))
-                   ((equal op "twice") (run a env) (run a env))
+                   ((equal op "do") (loop for e in (cdr x) for i from 1 do (run e env (cons i path))))
+                   ((equal op "twice") (run a env (cons 1 path)) (run a env (cons 1 path)))
                    ((equal op "if")
                     (let ((yes (test a env)))
                       (note w :form nil (fmt "~a ~a." (first a) (if yes "yes" "no")))
-                      (run (if yes (third x) (fourth x)) env)))
+                      (run (if yes (third x) (fourth x)) env (cons (if yes 2 3) path))))
                    ((equal op "let")
                     (let* ((pair (first a)) (value (ref (second pair) env)))
                       (note w :form nil (fmt "Keep ~a = ~a." (first pair) (title-of value)))
-                      (run (third x) (acons (first pair) value env))))
+                      (run (third x) (acons (first pair) value env) (cons 2 path))))
                    (t
-                    (let ((item (ref a env)))
+                    ;; One-based event index disambiguates repeated visits to
+                    ;; one path (TWICE). Paths index the actual, possibly rewritten tree.
+                    (let ((item (ref a env))
+                          (*cause* (list (1+ (length (getf w :events))) caster (reverse path) x)))
                       (incf paid (second (assoc op *verbs* :test #'equal)))
                       (cond ((and (symbolp item) (not (alive w item)))
                              (note w :form nil "The target is gone."))
                             ((equal op "push") (shove w caster item))
                             ((equal op "spark") (strike w item))
                             ((equal op "blink") (blink w caster item)))))))))
-      (run tree nil))
+      (run tree nil nil))
     paid))

@@ -132,4 +132,5 @@
 (let ((w (new-game)))
   (dotimes (i 20) (when (playing w) (setf w (trial w "."))))
   (check (eq (getf w :result) :lost)) (rejects w "."))
+(load "tests/scenes.lisp")
 (format t "~d checks passed.~%" *checks*)

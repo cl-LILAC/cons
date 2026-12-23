@@ -38,6 +38,11 @@
       <select id="floor" aria-label="Start a different layout"><option>The flooded cellar</option><option>A vein of copper</option><option>The dry crossing</option></select>
     </label>
     <nav>
+      <div class="modes" role="group" aria-label="Lighting">
+        <button data-mode="live" title="Animated GLisp lighting (F)">Live</button>
+        <button data-mode="still" title="Hold the light still (F)">Still</button>
+        <button data-mode="plain" title="Unlit glyphs (F)">Plain</button>
+      </div>
       <button id="soundBtn" aria-label="Sound" aria-pressed="false" title="Sound"><svg viewBox="0 0 24 24"><use href="#mute"/></svg></button>
       <button id="guide" aria-label="Field notes" title="Field notes (?)"><svg viewBox="0 0 24 24"><use href="#book"/></svg><span>Field notes</span></button>
       <button id="retry" aria-label="Restart room" title="Restart room (X)"><svg viewBox="0 0 24 24"><use href="#undo"/></svg><span>Retry</span></button>
@@ -52,7 +57,7 @@
       <div class="time"><svg viewBox="0 0 24 24"><use href="#beat"/></svg>Beat <b id="time"></b></div>
     </div>
     <div class="field" id="field">
-      <canvas id="board" aria-label="Cellar map"></canvas>
+      <div id="board" role="img" aria-label="Cellar map"></div>
       <div id="vision" hidden>Preview</div>
       <div id="over" hidden>
         <div><svg viewBox="0 0 60 60"><use href="#mark"/></svg>
@@ -63,6 +68,10 @@
       </div>
     </div>
     <div class="mission"><b>λ</b><span id="goal"></span><span id="coat"></span><button id="go" data-act="g" hidden>Walk <kbd>G</kbd></button></div>
+    <div class="traces" id="traces" hidden>
+      <button id="all" title="Show the whole turn">All</button>
+      <div id="forms" role="group" aria-label="Inspect a spell effect"></div>
+    </div>
     <div class="below">
       <section class="witness">
         <div class="row"><span class="label" id="logTitle">First move</span>
@@ -132,14 +141,24 @@
 </main>
 <footer class="wrap">
   <span><kbd>WASD</kbd> or arrows to move &nbsp;·&nbsp; <kbd>Enter</kbd> cast &nbsp;·&nbsp; hold <kbd>Space</kbd> to preview</span>
-  <span>CONS &nbsp; / &nbsp; Playtest 01</span>
+  <button class="text" id="inside" title="Native view and shader source"><span id="medium">GLisp</span> ↗</button>
 </footer>
 <dialog id="notes">
   <div class="row"><h2>Field notes</h2><button aria-label="Close" class="dismiss">×</button></div>
   <article>
     <h3>Get out with the golden λ</h3>
-    <p>You're the violet wizard. Cross the rune, then walk onto the gold stairs at the top right. You can leave both enemies alive. The cellar waits while you think.</p>
+    <p>You're the ivory <code>@</code>. Cross the golden <code>λ</code>, then walk onto the stairs <code>&gt;</code> at the top right. <code>T</code> is the troll and <code>W</code> is the witch. Amber corners mark your target. A blue underline means wet. You can leave both enemies alive. The cellar waits while you think.</p>
     <p>Use the arrows, WASD or the pad. Tap an enemy to aim. Tap an adjacent empty tile to step there. Walk into an enemy with the pad or keys to hit for 1. Movement restores 1 mana. Waiting restores 2. Once the room is clear, press G or Walk to follow a path to the rune or stairs.</p>
+    <h3>Read the current</h3>
+    <p>Hold Space or tap Preview. Your magic leaves a cyan trace, the witch’s leaves a rose one. A ring marks the origin of a spark. A diamond flashes on each hit. Choose one of the forms below the map to isolate its effect, or point at a hit to see what caused it. The square bracket keys step through the forms. Try Swap and compare.</p>
+    <p>Live animates the water and fire. Still holds the light in place. Plain shows the letters alone. Press F to cycle. When WebGL 2 is unavailable, Still uses the same empty rooms painted by GLisp on the desktop.</p>
+    <details id="studio">
+      <summary>Inside Generix · GLisp source</summary>
+      <p>The native game runs in SBCL. The first shader paints torchlight, shadows and water into a 240 × 144 texture. The second draws the stone, current and Generix CADR Mono letters at 960 × 576. The same compiled shaders run here in WebGL 2.</p>
+      %%NATIVE%%
+      <p>The game records a caster and a path through the expression for every spell effect. This lets two identical sparks leave different traces. Nothing the shaders do can change your next turn.</p>
+      <p>%%SOURCES%%</p>
+    </details>
     <h3>Invent a spell</h3>
     <p>Pick a spell and change it with the buttons or type directly. Preview includes enemy turns. The journal shows every effect. Each three words take a beat. The spell lands at the start of its final beat. You need enough mana for the most expensive branch. You pay for the effects you use.</p>
     <dl>
@@ -154,13 +173,15 @@
     <p>When the witch starts chanting, press <strong>Rewrite</strong> to change every <code>target</code> in her spell to <code>self</code>. This takes one move. While she listens, she can make that same edit to any chant you're still speaking. Your spellbook stays intact. The troll moves or bites every second beat.</p>
     <h3>Keys</h3>
     <p>Choose a spell with 1–6, switch aim with T, wait with the period key. Use B to burn, L to learn and R to rewrite. Press Enter to cast, hold Space to preview, X to retry, N for the next room and ? for help. While editing, use Ctrl+Enter to cast or Escape to return to the board.</p>
-    <details><summary>About the build</summary><p>The Common Lisp rules also run in SBCL. This offline edition includes the JSCL runtime. Your spells stay in this tab. A new layout or a reload starts a fresh run.</p><p>%%CREDITS%%</p></details>
+    <details><summary>About the build</summary><p>This is a rendering study for CONS. GLisp compiles the light and lettering passes in SBCL. The native and WebGL 2 clients use the same shaders and Generix CADR Mono glyphs. The Common Lisp rules also run in SBCL. This offline edition includes the JSCL runtime. Your spells stay in this tab. A new layout or a reload starts a fresh run.</p><p>%%CREDITS%%</p></details>
   </article>
 </dialog>
 <dialog id="journal"><div class="row"><h2>Journal</h2><button aria-label="Close" class="dismiss">×</button></div><article id="entries"></article></dialog>
 <script>%%RUNTIME%%</script>
 <script>%%ENGINE%%</script>
 <script>%%BRIDGE%%
+const CellarStudy = %%STUDY%%;
+%%LIGHT%%
 %%ART%%
 %%UI%%</script>
 </body>

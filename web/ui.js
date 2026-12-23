@@ -35,11 +35,18 @@
   function setInk(){
     const output=$('ink'),source=$('source');
     output.replaceChildren();
+    const path=[],counts=[];
     for(const word of source.value.split(/([a-z-]+\??|[()])/ig)){
       if(!word)continue;
       const span=document.createElement('span');span.textContent=word;
       span.className=/^(?:do|if|let|twice|wet\?|linked\?)$/i.test(word)?'s':/^(?:push|spark|blink|at)$/i.test(word)?'v':
         /^[()]$/.test(word)?'paren':/^(?:target|self)$/i.test(word)?'a':'';
+      if(word==='('){
+        if(counts.length)path.push(counts[counts.length-1]++);
+        counts.push(0);
+      }else if(word!==')'&&word.trim()&&counts.length)counts[counts.length-1]++;
+      span.dataset.path=path.join('.');
+      if(word===')'){counts.pop();path.pop();}
       output.append(span);
     }
     output.append('\n');syncScroll();
@@ -86,6 +93,71 @@
     const short=hits.length?hits.map(e=>e[3]).join(' '):lines.slice(-3).join(' ');
     return short.length>155?short.slice(0,151).trimEnd()+'…':short;
   }
+  // Form paths count list elements, including the operator at index 0.
+  // Repeated invocations can share a path, so selection uses the event id.
+  let trace=null;
+  function showTrace(id){
+    if(!trace||trace.id===id)return;
+    const {view,list,report,title}=trace;
+    const cause=list.find(c=>c[0]===id);
+    trace.id=id;art.inspect(id);
+    $('all').setAttribute('aria-pressed',String(id===0));
+    for(const b of $('forms').children)b.setAttribute('aria-pressed',String(Number(b.dataset.id)===id));
+    for(const span of $('ink').querySelectorAll('.traced'))span.classList.remove('traced');
+    $('report').textContent=report;$('logTitle').textContent=title;
+    if(!cause)return;
+    const [,caster,path,form]=cause,events=view.events.filter(e=>e[4]?.[0]===id);
+    const heading=document.createElement('b');
+    heading.className=caster;heading.textContent=(caster==='mage'?'You':'Witch')+' · '+print(form);
+    $('logTitle').textContent='Beat '+(events[0][0]+1);
+    $('report').replaceChildren(heading,'  '+events.map(e=>e[3]).join(' '));
+    if(caster==='mage'&&(preview||lastTurn===$('source').value)){
+      const prefix=(path||[]).join('.');
+      for(const span of $('ink').children){
+        const here=span.dataset.path;
+        if(!prefix||here===prefix||here.startsWith(prefix+'.'))span.classList.add('traced');
+      }
+    }
+  }
+  function pin(id){
+    if(!trace)return;
+    trace.pin=id;showTrace(id);
+  }
+  function stepTrace(delta){
+    if(!trace)return;
+    const ids=[0,...trace.list.map(c=>c[0])];
+    pin(ids[(ids.indexOf(trace.id)+ids.length+delta)%ids.length]);
+  }
+  function causeAt(p){
+    if(!trace)return 0;
+    const hits=trace.view.events.filter(e=>e[4]&&e[2]?.includes(p));
+    return (hits.find(e=>e[1]==='hit')||hits.at(-1))?.[4][0]||0;
+  }
+  function traces(view){
+    const list=view.causes,forms=$('forms');
+    forms.replaceChildren();
+    $('traces').hidden=!list.length||w.result!=='playing';
+    trace={list,view,id:0,pin:0,report:$('report').textContent,title:$('logTitle').textContent};
+    $('all').setAttribute('aria-pressed','true');
+    for(const span of $('ink').querySelectorAll('.traced'))span.classList.remove('traced');
+    for(const [id,caster,,form] of list){
+      const b=document.createElement('button'),speaker=document.createElement('b'),arg=document.createElement('span');
+      speaker.textContent=caster==='mage'?'@':'W';
+      b.className=caster;b.dataset.id=id;
+      arg.className='arg';arg.textContent=' '+print(form[1]);
+      const word=document.createElement('span');
+      word.append('('+form[0],arg,')');
+      b.append(speaker,word);
+      b.title=(caster==='mage'?'You':'Witch')+' · '+print(form);
+      b.setAttribute('aria-label',b.title);
+      b.setAttribute('aria-pressed','false');
+      b.onpointerenter=e=>{if(e.pointerType==='mouse')showTrace(id);};
+      b.onpointerleave=()=>showTrace(trace.pin);
+      b.onclick=()=>pin(trace.pin===id?0:id);
+      forms.append(b);
+    }
+  }
+  $('all').onclick=()=>pin(0);
   function start(i){
     state=game.start(i);w=game.view(state);history=[];lastTurn='';cancelPreview();
     $('floor').selectedIndex=i;$('numeral').textContent=['I','II','III'][i];
@@ -189,6 +261,7 @@
       'Copper runs beneath your boots. Where will the current go when you cast?',
       'The witch guards the rune. Aim at her and try Blink to take her place.'
     ][w.room];
+    traces(v);
   }
   let hoverTarget=-1;
   function noteHover(p){
@@ -198,12 +271,13 @@
     const tile={'=':'Copper','~':'Water','.':'Stone','#':'Wall','>':'Stairs'}[w.map[p]];
     $('coat').textContent=cell+' · '+(id?id+' / ':'')+tile;
   }
-  $('board').onpointermove=e=>{if(e.pointerType!=='mouse'||preview)return;
-    const p=art.locate(e);if(p===hoverTarget)return;hoverTarget=p;art.hover(p);noteHover(p);
+  $('board').onpointermove=e=>{if(e.pointerType!=='mouse')return;
+    const p=art.locate(e);if(p===hoverTarget)return;hoverTarget=p;art.hover(p);if(!preview)noteHover(p);
+    if(trace&&!trace.pin)showTrace(causeAt(p));
   };
-  $('board').onpointerleave=()=>{hoverTarget=-1;art.hover(-1);if(!preview)noteHover(-1);};
+  $('board').onpointerleave=()=>{hoverTarget=-1;art.hover(-1);if(!preview)noteHover(-1);if(trace)showTrace(trace.pin);};
   $('board').onclick=e=>{
-    if(preview){setPreview(false);return;}
+    if(preview){const id=causeAt(art.locate(e));if(id)pin(trace.pin===id?0:id);else setPreview(false);return;}
     const p=art.locate(e),foe=enemyIds.find(id=>w[id].hp&&w[id].pos===p);
     if(foe){if(foe!==w.aim)take('t');return;}
     const cmd={'-15':'w','15':'s','-1':'a','1':'d'}[p-w.mage.pos];
@@ -223,10 +297,15 @@
   $('floor').onchange=()=>{start($('floor').selectedIndex);$('floor').blur();};
   $('again').onclick=$('retry').onclick=()=>start(w.room);
   $('next').onclick=()=>start((w.room+1)%3);
-  $('guide').onclick=()=>$('notes').showModal();
+  $('guide').onclick=()=>{
+    $('notes').showModal();$('notes').querySelector('article').scrollTop=0;
+  };
+  $('inside').onclick=()=>{
+    $('studio').open=true;$('notes').showModal();$('studio').scrollIntoView({block:'start'});
+  };
   $('history').onclick=()=>{
     const entries=$('entries');entries.replaceChildren();
-    function line(tag,text){const el=document.createElement(tag);el.textContent=text;entries.append(el);}
+    function line(tag,text,kind=''){const el=document.createElement(tag);el.textContent=text;el.className=kind;entries.append(el);}
     const items=history.slice();
     if(preview){
       const f=game.view(game.apply(state,$('source').value));
@@ -236,7 +315,14 @@
     for(const m of items){
       line('h3',m.peek?'Preview':m.start===m.end?'Beat '+m.start:'Beats '+m.start+'–'+m.end);
       line('code',m.cmd);
-      for(const [t,,,msg] of m.events)line('div',(t+1)+' · '+msg);
+      let last;
+      for(const [t,,,msg,cause] of m.events){
+        if(cause&&last!==cause[0]){
+          line('code',(cause[1]==='mage'?'@':'W')+' '+print(cause[3]),cause[1]);
+          last=cause[0];
+        }
+        line('div',(t+1)+' · '+msg);
+      }
     }
     entries.scrollTop=0;$('journal').showModal();
   };
@@ -260,6 +346,8 @@
     const cmd={arrowleft:'a',arrowright:'d',arrowup:'w',arrowdown:'s'}[key]||key;
     if(['w','a','s','d','b','l','r','t','g','.'].includes(cmd))take(cmd);
     else if(cmd===' '&&!preview){held=true;setPreview(true);}
+    else if(cmd==='f')art.cycle();
+    else if(cmd==='['||cmd===']')stepTrace(cmd==='['?-1:1);
     else if(cmd==='escape'){cancelPreview();render();}
     else if(cmd==='enter')cast();
     else if(/^[1-6]$/.test(cmd))choose(Number(cmd)-1);

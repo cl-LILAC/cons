@@ -1,0 +1,14 @@
+#!/bin/sh
+# Run a study process with the selected GLisp tree and a private cache.
+set -eu
+cd "$(dirname "$0")/.."
+: "${GLISP_DIR:=$PWD/build/deps/glisp}"
+: "${GENERIX_DIR:=$PWD/build/deps/generix}"
+: "${CL_SIDE2_DIR:=$PWD/build/deps/cl-side2}"
+: "${GLISP_EGL_LIB:=$GLISP_DIR/build/libglisp_egl.so}"
+export GLISP_DIR GENERIX_DIR CL_SIDE2_DIR GLISP_EGL_LIB
+export HOME="$PWD/build/home"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$PWD/build/cache"
+export XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME"
+exec "$@"

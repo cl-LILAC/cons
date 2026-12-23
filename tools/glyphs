@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p build
+cc -O2 -Wall -Wextra -I/usr/include/freetype2 -o build/glyphs tools/glyphs.c -lfreetype -lm
+font=${CONS_FONT:-Generix CADR Mono,DejaVu Sans Mono}
+build/glyphs "$(fc-match -f '%{file}' "$font:style=Regular")" "$(fc-match -f '%{file}' "$font:style=Bold")" >build/glyphs.rgba
+ffmpeg -threads 1 -v error -f rawvideo -pixel_format rgba -video_size 288x288 -i build/glyphs.rgba -threads 1 -frames:v 1 -y build/glyphs.png

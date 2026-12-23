@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$(realpath "$0")")"
+case "${1:-}" in
+  --smoke) export CONS_SMOKE=yes;;
+  --benchmark) exec tools/isolated sbcl --noinform --no-userinit --no-sysinit --script study/benchmark.lisp;;
+  "") ;;
+  *) echo "usage: ./study-game [--smoke|--benchmark]" >&2;exit 2;;
+esac
+case ${WAYLAND_DISPLAY:-wayland-0} in
+  /*) ;;
+  *) export WAYLAND_DISPLAY="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/${WAYLAND_DISPLAY:-wayland-0}";;
+esac
+export PIPEWIRE_RUNTIME_DIR="${PIPEWIRE_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}}"
+export XDG_RUNTIME_DIR="$(mktemp -d "$PWD/build/wl.XXXXXX")" WLR_RENDERER=pixman GENERIX_NO_XWAYLAND=1
+trap 'rmdir "$XDG_RUNTIME_DIR" 2>/dev/null || true' EXIT
+tools/isolated sbcl --noinform --dynamic-space-size 1536 --no-sysinit --no-userinit --script study/launch.lisp
