@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Open (or hot-reload) CONS directly inside the live Generix desktop session.
+
+Talks to the running Generix desktop over its unified MCP Unix socket
+($GENERIX_MCP_SOCKET -> $XDG_RUNTIME_DIR/generix/generix-mcp.sock ->
+/tmp/generix-mcp.sock), avoiding a nested Generix compositor.
+
+Usage:
+  ./play-live            Load CONS (if not yet loaded) and open/focus its window
+  ./play-live --reload   Force recompile/reload all CONS files and reopen window
+  ./play-live --check    Verify the live Generix desktop socket is reachable
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+from pathlib import Path
+from typing import Any
+
+LIMIT = 4 * 1024 * 1024
+
+
+def socket_path() -> str:
+    override = os.getenv("GENERIX_MCP_SOCKET", "").strip()
+    if override:
+        return override
+    runtime = os.getenv("XDG_RUNTIME_DIR", "").strip()
+    if runtime:
+        return os.path.join(runtime.rstrip("/"), "generix", "generix-mcp.sock")
+    return "/tmp/generix-mcp.sock"
+
+
+def rpc_call(path: str, tool: str, arguments: dict[str, Any], timeout: float = 60.0) -> dict[str, Any]:
+    req = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": tool, "arguments": arguments},
+    }
+    data = json.dumps(req, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    if len(data) > LIMIT:
+        raise ValueError("Request exceeds 4 MiB limit")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(timeout)
+        conn.connect(path)
+        conn.sendall(data + b"\n")
+        with conn.makefile("rb") as reader:
+            line = reader.readline(32 * LIMIT)
+    if not line.endswith(b"\n"):
+        raise RuntimeError("Incomplete response from Generix MCP socket")
+    return json.loads(line)
+
+
+def lisp_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def build_loader_lisp(repo_dir: str, reload_p: bool) -> str:
+    escaped = lisp_escape(repo_dir)
+    reload_flag = "t" if reload_p else "nil"
+    return rf"""
+(let* ((root (uiop:ensure-directory-pathname "{escaped}"))
+       (reload-p {reload_flag})
+       (cache (merge-pathnames "build/live-fasls/" root))
+       (files '("src/ecs.lisp" "src/spells.lisp" "src/world.lisp"
+                "src/turns.lisp" "src/view.lisp" "src/scene.lisp"
+                "src/editor.lisp" "src/session.lisp"
+                "study/shaders.lisp" "study/type.lisp" "study/renderer.lisp"
+                "study/client.lisp")))
+  (unless (and (find-package :generix.session) (find-package :glisp.egl))
+    (error "Live Generix desktop lacks generix.session or glisp.egl."))
+  (when (or reload-p (not (find-package :cons.generix)))
+    (when (and reload-p (find-package :cons.generix))
+      (let* ((sym (find-symbol "*CELLAR-WINDOW*" :cons.generix))
+             (old (and sym (boundp sym) (symbol-value sym)))
+             (close-cmd (or (find-symbol "CLOSE-WINDOW" :generix.ui)
+                            (find-symbol "CLOSE-WINDOW" :generix.session))))
+        (when (and old close-cmd (generix.windows:native-window-live-p old))
+          (generix.protocol:invoke-command close-cmd (generix.windows:window-entry old)))))
+    (if (and (asdf:find-system "generix/base" nil)
+             (asdf:find-system "glisp/egl" nil))
+        (progn
+          (asdf:load-asd (merge-pathnames "cons.asd" root))
+          (asdf:load-system "cons/generix"
+            :force (when reload-p
+                     '("cons/ecs" "cons/core" "cons/scene"
+                       "cons/session" "cons/light" "cons/generix"))))
+        (progn
+          (ensure-directories-exist cache)
+          (dolist (rel files)
+            (let* ((src (merge-pathnames rel root))
+                   (out (merge-pathnames
+                          (make-pathname :type "fasl"
+                                         :defaults (substitute #\_ #\/ rel))
+                          cache)))
+              (when (or reload-p
+                        (not (probe-file out))
+                        (> (file-write-date src) (file-write-date out)))
+                (compile-file src :output-file out :verbose nil :print nil))
+              (load out :verbose nil :print nil))))))
+  (let* ((cmd (find-symbol "OPEN-CELLAR" :cons.generix))
+         (w (generix.protocol:invoke-command cmd nil))
+         (precision-ok (search "0.33333334"
+                               (glisp:compile-shader-glsl '((vec4 (/ 1.0 3.0) 0.0 0.0 1.0))
+                                                          :premultiply nil))))
+    (unless w (error "CONS could not open a live Generix window."))
+    (format nil "Opened CONS in live Generix~a."
+            (if precision-ok "" " (note: live desktop GLisp predates fix 49f0eeb)"))))
+""".strip()
+
+
+def extract_text(resp: dict[str, Any]) -> tuple[bool, str]:
+    if "error" in resp:
+        err = resp["error"]
+        return False, f"RPC error {err.get('code')}: {err.get('message')}"
+    result = resp.get("result") or {}
+    is_error = bool(result.get("isError"))
+    parts = [
+        c.get("text", "")
+        for c in result.get("content", [])
+        if isinstance(c, dict) and c.get("type") == "text"
+    ]
+    text = "\n".join(p for p in parts if p).strip()
+    if not is_error and text.startswith("{"):
+        try:
+            payload = json.loads(text)
+            if isinstance(payload, dict) and "ok" in payload:
+                if not payload["ok"]:
+                    return False, str(payload.get("error") or text)
+                val = payload.get("value")
+                if isinstance(val, str):
+                    return True, val.strip('"')
+        except ValueError:
+            pass
+    return (not is_error), text
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Open or hot-reload CONS directly inside the live Generix desktop."
+    )
+    parser.add_argument(
+        "--reload",
+        action="store_true",
+        help="Recompile/reload all CONS files and reopen the window.",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Check that the live Generix desktop MCP socket is reachable.",
+    )
+    args = parser.parse_args()
+
+    sock = socket_path()
+    if not os.path.exists(sock):
+        print(
+            f"No live Generix desktop socket found at {sock}.\n"
+            "Start Generix, or run ./study-game (nested) or ./play (terminal).",
+            file=sys.stderr,
+        )
+        return 1
+
+    try:
+        if args.check:
+            ok, text = extract_text(rpc_call(sock, "sys_status", {}, timeout=10.0))
+            if not ok:
+                print(text or "Generix desktop status failed.", file=sys.stderr)
+                return 1
+            print(f"Live Generix desktop reachable at {sock}.")
+            return 0
+
+        repo_dir = str(Path(__file__).resolve().parent)
+        code = build_loader_lisp(repo_dir, reload_p=args.reload)
+        ok, text = extract_text(
+            rpc_call(
+                sock,
+                "wb_eval_lisp",
+                {"code": code, "target": "live", "timeout_ms": 45000},
+                timeout=50.0,
+            )
+        )
+        if not ok:
+            print(text or "Failed to launch CONS in live Generix.", file=sys.stderr)
+            return 1
+        print(text or "CONS opened in live Generix.")
+        return 0
+    except OSError as exc:
+        print(
+            f"Could not connect to live Generix socket {sock}: {exc}\n"
+            "You can still use ./study-game (nested) or ./play (terminal).",
+            file=sys.stderr,
+        )
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
