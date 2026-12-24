@@ -84,6 +84,9 @@ def build_loader_lisp(repo_dir: str, reload_p: bool) -> str:
     (if (and (asdf:find-system "generix/base" nil)
              (asdf:find-system "glisp/egl" nil))
         (progn
+          (dolist (sys '("cons/generix" "cons/light" "cons/session"
+                         "cons/scene" "cons/core" "cons/ecs" "cons"))
+            (ignore-errors (asdf:clear-system sys)))
           (asdf:load-asd (merge-pathnames "cons.asd" root))
           (asdf:load-system "cons/generix"
             :force (when reload-p
